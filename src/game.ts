@@ -147,6 +147,7 @@ function startPlayback() {
     playAcc += Math.min((now - playLast) / 1000, 0.1); playLast = now
     let shots: SimShot[] = []
     while (playAcc >= DT) { playAcc -= DT; shots = shots.concat(simStep(sim!)) }
+    if (sim!.breached) coreHitFx()
     renderSim(layer, sim!)
     const remaining = level().foes - sim!.stopped - sim!.foes.filter(f => f.done).length
     ;($('foes') as HTMLElement).textContent = 'Attack ' + remaining
@@ -159,6 +160,11 @@ function renderSim(g: SVGElement, S: Sim) {
   g.innerHTML = ''
   S.foes.forEach(f => { if (S.t >= f.born && !f.done && !f.dead) drawFoe(g, f.x, f.y, f.slow) })
   S.tracers.forEach(tr => drawTracer(g, tr.x1, tr.y1, tr.x2, tr.y2, tr.life))
+}
+function coreHitFx() {
+  const svg = $('planmap') as unknown as SVGSVGElement
+  const core = svg.querySelector('.corep')
+  if (core) { core.classList.add('hit'); setTimeout(() => core.classList.remove('hit'), 450) }
 }
 function finalize(S: Sim) {
   result = {
@@ -179,7 +185,9 @@ function initResult() {
   svg.appendChild(g)
   result!.final.forEach(f => drawFoe(g, f.x, f.y, f.slow))
   ;($('rdef') as HTMLElement).textContent = 'Defense ' + result!.stopped
-  ;($('rverdict') as HTMLElement).textContent = result!.held ? 'Held' : 'Breached'
+  const verdict = $('rverdict') as HTMLElement
+  verdict.textContent = result!.held ? 'Held' : 'Breached'
+  verdict.className = result!.held ? 'held' : 'breached'
   ;($('ratk') as HTMLElement).textContent = 'Attack ' + (level().foes - result!.stopped)
   ;($('score') as HTMLElement).textContent = String(result!.score)
   const { list, err } = loadRanks()

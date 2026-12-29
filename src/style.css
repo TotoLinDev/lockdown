@@ -23,6 +23,12 @@ h1{font-size:min(15vw,190px);line-height:1;font-style:italic;font-weight:700}
 .panel{display:flex;flex-direction:column;justify-content:center;gap:20px}
 .big{font-size:150px;font-weight:700;line-height:1;color:#5b2be0;font-variant-numeric:tabular-nums}
 .ranks{list-style:none;font-size:24px}.ranks li{display:flex;justify-content:space-between;gap:40px;padding:8px 18px;border-radius:99px}.me{background:#ff3d7f;color:#fff}
+#rverdict.held{color:#00b8a9}#rverdict.breached{color:#ff3d7f}
+.foe{transform-box:fill-box;transform-origin:center;animation:spawn .3s ease-out}
+@keyframes spawn{from{transform:scale(0)}to{transform:scale(1)}}
+.corep.hit{animation:corehit .4s}
+@keyframes corehit{25%{transform:scale(1.3);fill:#ff3d7f}75%{transform:scale(.85)}}
+@media (prefers-reduced-motion:reduce){.foe,.corep.hit{animation:none}}
 .ranks .none{justify-content:center;color:#8b84b8;font-weight:400}
 .name{display:flex;gap:12px;justify-content:center}
 .name input{font:inherit;font-size:28px;font-weight:700;text-transform:uppercase;width:7ch;text-align:center;border:3px solid #17123a;border-radius:12px;padding:8px 4px;color:#17123a}
