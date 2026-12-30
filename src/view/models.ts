@@ -1,0 +1,288 @@
+/** Every model in the game is built here from primitives. No asset files. */
+import * as THREE from 'three'
+import type { EnemyKind, TowerKind } from '../engine/data'
+import { box, cone, cyl, dodeca, ico, mat, mesh, octa } from './kit'
+
+const STONE = 0x9a93ad
+const STONE_DARK = 0x5d5675
+const WOOD = 0x8a5a3c
+const GOLD = 0xffc65c
+const VIOLET = 0x7c4dff
+const TEAL = 0x31e6d0
+const PINK = 0xff3d7f
+
+export interface TowerModel {
+  root: THREE.Group
+  /** turns toward the target */
+  turret: THREE.Object3D | null
+  /** floats and spins */
+  spin: THREE.Object3D[]
+  /** height of the glowing part, for lights and beams */
+  tip: number
+}
+
+function plinth(root: THREE.Group, level: number) {
+  root.add(mesh(cyl(0.44, 0.48, 0.14, 8), mat(STONE_DARK), 0, 0.07, 0))
+  root.add(mesh(cyl(0.38, 0.42, 0.1, 8), mat(STONE), 0, 0.19, 0))
+  for (let i = 0; i < level; i++) {
+    root.add(mesh(box, mat(GOLD, GOLD, 0.6), -0.16 + i * 0.16, 0.2, 0.41, 0.09, 0.09, 0.05))
+  }
+}
+
+export function towerModel(kind: TowerKind, level: number): TowerModel {
+  const root = new THREE.Group()
+  const spin: THREE.Object3D[] = []
+  let turret: THREE.Group | null = null
+  let tip = 0.9
+
+  if (kind === 'wall') {
+    root.add(mesh(box, mat(STONE), 0, 0.24, 0, 0.94, 0.48, 0.94))
+    root.add(mesh(box, mat(STONE_DARK), 0, 0.5, 0, 0.98, 0.06, 0.98))
+    for (const [x, z] of [[-0.32, -0.32], [0.32, -0.32], [-0.32, 0.32], [0.32, 0.32]]) {
+      root.add(mesh(box, mat(STONE), x, 0.6, z, 0.24, 0.16, 0.24))
+    }
+    return { root, turret, spin, tip: 0.6 }
+  }
+
+  plinth(root, level)
+
+  if (kind === 'bolt') {
+    const h = 0.5 + level * 0.14
+    for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) {
+      const leg = mesh(box, mat(WOOD), x, 0.24 + h / 2, z, 0.09, h, 0.09)
+      leg.rotation.set(z * 0.3, 0, -x * 0.3)
+      root.add(leg)
+    }
+    root.add(mesh(box, mat(WOOD), 0, 0.26 + h, 0, 0.62, 0.09, 0.62))
+    turret = new THREE.Group()
+    turret.position.y = 0.36 + h
+    turret.add(mesh(box, mat(VIOLET, VIOLET, 0.25), 0, 0.08, 0, 0.3, 0.16, 0.2))
+    turret.add(mesh(box, mat(WOOD), 0.14, 0.17, 0, 0.62, 0.07, 0.09))
+    const arm = 0.56 + level * 0.1
+    turret.add(mesh(box, mat(GOLD, GOLD, 0.15), 0.3, 0.18, 0, 0.07, 0.07, arm))
+    turret.add(mesh(cone(0.07, 0.2, 4), mat(TEAL, TEAL, 1.6), 0.52, 0.18, 0).rotateZ(-Math.PI / 2))
+    if (level === 2) turret.add(mesh(cone(0.16, 0.26, 4), mat(VIOLET, VIOLET, 0.35), -0.12, 0.32, 0))
+    root.add(turret)
+    tip = 0.55 + h
+  } else if (kind === 'mortar') {
+    const r = 0.3 + level * 0.035
+    root.add(mesh(cyl(r, r + 0.06, 0.28, 9), mat(STONE_DARK), 0, 0.38, 0))
+    root.add(mesh(new THREE.TorusGeometry(r, 0.045, 5, 12), mat(GOLD, GOLD, 0.2), 0, 0.53, 0).rotateX(Math.PI / 2))
+    turret = new THREE.Group()
+    turret.position.y = 0.56
+    const barrel = new THREE.Group()
+    barrel.rotation.z = -0.75
+    barrel.add(mesh(cyl(0.14 + level * 0.025, 0.18 + level * 0.02, 0.52 + level * 0.08, 9), mat(0x3c3654, 0, 1, 0.5), 0, 0.2, 0))
+    barrel.add(mesh(new THREE.TorusGeometry(0.15 + level * 0.025, 0.035, 5, 10), mat(0xff9a3d, 0xff7a1f, 1.4), 0, 0.46 + level * 0.04, 0).rotateX(Math.PI / 2))
+    turret.add(barrel)
+    turret.add(mesh(dodeca, mat(STONE), 0, 0.02, 0, 0.17))
+    root.add(turret)
+    tip = 1.0
+  } else if (kind === 'arc') {
+    const h = 0.72 + level * 0.17
+    root.add(mesh(cyl(0.08, 0.22, h, 6), mat(0x4a3d78), 0, 0.24 + h / 2, 0))
+    for (let i = 0; i <= level + 1; i++) {
+      const y = 0.4 + i * (h - 0.2) / (level + 2)
+      root.add(mesh(new THREE.TorusGeometry(0.2 - i * 0.022, 0.026, 5, 14), mat(GOLD, GOLD, 0.35), 0, y, 0).rotateX(Math.PI / 2))
+    }
+    const orb = mesh(ico, mat(0xc9b6ff, VIOLET, 2.6), 0, 0.42 + h, 0, 0.14 + level * 0.025)
+    root.add(orb)
+    spin.push(orb)
+    tip = 0.42 + h
+  } else {
+    const h = 0.62 + level * 0.16
+    root.add(mesh(octa, mat(0x9ff3ff, TEAL, 0.85, 0.25), 0, 0.3 + h / 2, 0, 0.17 + level * 0.02, h / 1.6, 0.17 + level * 0.02))
+    for (let i = 0; i < 3 + level; i++) {
+      const a = (i / (3 + level)) * Math.PI * 2
+      const shard = mesh(octa, mat(0x9ff3ff, TEAL, 0.55, 0.25), Math.cos(a) * 0.27, 0.36, Math.sin(a) * 0.27, 0.07, 0.17, 0.07)
+      shard.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4)
+      root.add(shard)
+    }
+    const halo = mesh(new THREE.TorusGeometry(0.3, 0.02, 4, 18), mat(TEAL, TEAL, 1.8), 0, 0.3 + h, 0)
+    halo.rotation.x = Math.PI / 2
+    root.add(halo)
+    spin.push(halo)
+    tip = 0.3 + h
+  }
+  return { root, turret, spin, tip }
+}
+
+export interface EnemyModel {
+  root: THREE.Group
+  body: THREE.Group
+  /** parts that flap, swing or orbit */
+  limbs: THREE.Object3D[]
+  height: number
+}
+
+const eye = () => mat(0xffffff, PINK, 3)
+
+function eyes(body: THREE.Group, x: number, y: number, gap: number, size: number) {
+  body.add(mesh(box, eye(), x, y, -gap, size * 0.6, size, size, false))
+  body.add(mesh(box, eye(), x, y, gap, size * 0.6, size, size, false))
+}
+
+/** Models face +x. */
+export function enemyModel(kind: EnemyKind): EnemyModel {
+  const root = new THREE.Group()
+  const body = new THREE.Group()
+  const limbs: THREE.Object3D[] = []
+  root.add(body)
+  let height = 0.75
+
+  if (kind === 'drifter') {
+    body.add(mesh(dodeca, mat(0x4b3566, 0x2a0f45), 0, 0.33, 0, 0.23))
+    body.add(mesh(ico, mat(0x6d4a8f), -0.06, 0.55, 0, 0.14))
+    eyes(body, 0.19, 0.38, 0.08, 0.06)
+    for (const z of [-0.22, 0.22]) {
+      const fist = mesh(dodeca, mat(0x35254d), 0.04, 0.22, z, 0.09)
+      body.add(fist)
+      limbs.push(fist)
+    }
+  } else if (kind === 'skitter') {
+    body.add(mesh(octa, mat(0xa8325f, 0x3d0a20), 0, 0.2, 0, 0.27, 0.13, 0.15))
+    body.add(mesh(cone(0.07, 0.24, 4), mat(0xff7aa8, PINK, 0.6), -0.14, 0.34, 0).rotateZ(0.7))
+    eyes(body, 0.2, 0.22, 0.05, 0.045)
+    for (const [x, z] of [[0.1, -0.16], [-0.12, -0.16], [0.1, 0.16], [-0.12, 0.16]]) {
+      const leg = mesh(box, mat(0x5a1a35), x, 0.1, z, 0.05, 0.2, 0.05)
+      body.add(leg)
+      limbs.push(leg)
+    }
+    height = 0.6
+  } else if (kind === 'bulwark') {
+    body.add(mesh(box, mat(0x55506e), 0, 0.42, 0, 0.42, 0.48, 0.5))
+    body.add(mesh(box, mat(0x3a3652), 0.02, 0.76, 0, 0.28, 0.22, 0.28))
+    body.add(mesh(box, mat(0x8a83a8, 0, 1, 0.45), 0.29, 0.42, 0, 0.08, 0.56, 0.6))
+    body.add(mesh(octa, mat(PINK, PINK, 1.3), 0.35, 0.44, 0, 0.03, 0.14, 0.12, false))
+    eyes(body, 0.17, 0.78, 0.07, 0.05)
+    for (const z of [-0.33, 0.33]) body.add(mesh(dodeca, mat(0x6b6588), -0.02, 0.62, z, 0.15))
+    for (const z of [-0.15, 0.15]) {
+      const leg = mesh(box, mat(0x2d2942), 0, 0.12, z, 0.18, 0.24, 0.16)
+      body.add(leg)
+      limbs.push(leg)
+    }
+    height = 1.05
+  } else if (kind === 'splitter' || kind === 'mote') {
+    const s = kind === 'mote' ? 0.5 : 1
+    body.add(mesh(ico, mat(0xff86c2, 0x9c1f6b, 0.9, 0.3), 0, 0.36 * s, 0, 0.27 * s))
+    for (let i = 0; i < (kind === 'mote' ? 0 : 3); i++) {
+      const bit = mesh(octa, mat(0xffc1e0, 0xd63d92, 1.2), 0, 0.4, 0, 0.09)
+      body.add(bit)
+      limbs.push(bit)
+    }
+    eyes(body, 0.23 * s, 0.4 * s, 0.07 * s, 0.05 * s)
+    height = kind === 'mote' ? 0.45 : 0.85
+  } else if (kind === 'gale') {
+    const fly = new THREE.Group()
+    fly.position.y = 0.95
+    fly.add(mesh(octa, mat(0x3c5fa8, 0x10244f), 0, 0, 0, 0.3, 0.09, 0.13))
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Group()
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([
+        0.18, 0, 0, -0.2, 0, 0, -0.14, 0, 0.55 * side,
+      ], 3))
+      geo.computeVertexNormals()
+      const wm = mat(0x6f9be8, 0x1d3c80).clone()
+      wm.side = THREE.DoubleSide
+      wing.add(mesh(geo, wm))
+      wing.position.z = 0.08 * side
+      wing.userData.side = side
+      fly.add(wing)
+      limbs.push(wing)
+    }
+    fly.add(mesh(box, mat(0x2d477d), -0.36, 0, 0, 0.3, 0.03, 0.03))
+    eyes(fly, 0.24, 0.04, 0.05, 0.045)
+    body.add(fly)
+    height = 1.35
+  } else if (kind === 'mender') {
+    body.add(mesh(cone(0.27, 0.62, 7), mat(0x2f6b55, 0x0d2b20), 0, 0.31, 0))
+    body.add(mesh(ico, mat(0x1d4436), 0, 0.64, 0, 0.14))
+    eyes(body, 0.12, 0.64, 0.05, 0.04)
+    const halo = mesh(new THREE.TorusGeometry(0.22, 0.028, 4, 16), mat(0x7dffb0, 0x3dff8a, 2.2), 0, 0.9, 0)
+    halo.rotation.x = Math.PI / 2
+    body.add(halo)
+    limbs.push(halo)
+    height = 1.05
+  } else {
+    body.add(mesh(dodeca, mat(0x2a1f4a, 0x1a0833), 0, 0.95, 0, 0.52))
+    body.add(mesh(ico, mat(0xff9ac4, PINK, 2.4), 0.38, 0.98, 0, 0.2))
+    for (let i = 0; i < 6; i++) {
+      const rock = mesh(dodeca, mat(i % 2 ? 0x4a3a78 : 0x362a5c), 0, 0.9, 0, 0.13 + (i % 3) * 0.04)
+      body.add(rock)
+      limbs.push(rock)
+    }
+    body.add(mesh(cone(0.3, 0.5, 6), mat(0x1c1434), 0, 0.28, 0).rotateX(Math.PI))
+    for (const z of [-0.24, 0.24]) body.add(mesh(cone(0.09, 0.4, 5), mat(PINK, PINK, 0.8), -0.05, 1.48, z).rotateX(z > 0 ? 0.35 : -0.35))
+    height = 1.95
+  }
+  return { root, body, limbs, height }
+}
+
+export function animateEnemy(kind: EnemyKind, m: EnemyModel, t: number, seed: number) {
+  const p = t * 8 + seed
+  if (kind === 'drifter') {
+    m.body.position.y = Math.abs(Math.sin(p * 0.6)) * 0.07
+    m.limbs.forEach((l, i) => { l.position.x = 0.04 + Math.sin(p * 0.6 + i * Math.PI) * 0.1 })
+  } else if (kind === 'skitter' || kind === 'bulwark') {
+    const f = kind === 'skitter' ? 2 : 0.6
+    m.limbs.forEach((l, i) => { l.rotation.z = Math.sin(p * f + (i % 2) * Math.PI) * 0.5 })
+    if (kind === 'bulwark') m.body.rotation.x = Math.sin(p * 0.6) * 0.04
+  } else if (kind === 'splitter' || kind === 'mote') {
+    m.body.position.y = Math.sin(p * 0.7) * 0.06 + 0.04
+    m.limbs.forEach((l, i) => {
+      const a = t * 2.4 + i * 2.1 + seed
+      l.position.set(Math.cos(a) * 0.36, 0.42 + Math.sin(a * 1.7) * 0.1, Math.sin(a) * 0.36)
+    })
+  } else if (kind === 'gale') {
+    m.body.position.y = Math.sin(p * 0.35) * 0.12
+    m.limbs.forEach(l => { l.rotation.x = -l.userData.side * Math.sin(p * 0.9) * 0.6 })
+  } else if (kind === 'mender') {
+    m.body.position.y = Math.sin(p * 0.4) * 0.05
+    m.limbs[0].position.y = 0.9 + Math.sin(t * 4 + seed) * 0.06
+  } else {
+    m.body.position.y = Math.sin(t * 2 + seed) * 0.08
+    m.limbs.forEach((l, i) => {
+      const a = t * 1.5 + i * Math.PI / 3
+      l.position.set(Math.cos(a) * 0.82, 0.9 + Math.sin(a * 2 + i) * 0.25, Math.sin(a) * 0.82)
+      l.rotation.set(a, a * 1.3, 0)
+    })
+  }
+}
+
+export function beaconModel(): { root: THREE.Group; crystal: THREE.Object3D; rings: THREE.Object3D[] } {
+  const root = new THREE.Group()
+  root.add(mesh(cyl(0.72, 0.86, 0.22, 8), mat(STONE_DARK), 0, 0.11, 0))
+  root.add(mesh(cyl(0.5, 0.64, 0.26, 8), mat(STONE), 0, 0.33, 0))
+  root.add(mesh(cyl(0.22, 0.36, 0.55, 6), mat(STONE_DARK), 0, 0.7, 0))
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4
+    root.add(mesh(cyl(0.05, 0.1, 0.8, 5), mat(STONE), Math.cos(a) * 0.55, 0.62, Math.sin(a) * 0.55))
+    root.add(mesh(ico, mat(GOLD, 0xffa53d, 2.2), Math.cos(a) * 0.55, 1.1, Math.sin(a) * 0.55, 0.09))
+  }
+  const crystal = mesh(octa, mat(0xd8ccff, VIOLET, 2.0, 0.2), 0, 1.75, 0, 0.36, 0.62, 0.36)
+  root.add(crystal)
+  const rings = [0.62, 0.8].map((radius, i) => {
+    const ring = mesh(new THREE.TorusGeometry(radius, 0.022, 4, 32), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.6), 0, 1.75, 0)
+    root.add(ring)
+    return ring
+  })
+  return { root, crystal, rings }
+}
+
+export function riftModel(): { root: THREE.Group; rings: THREE.Object3D[] } {
+  const root = new THREE.Group()
+  for (const z of [-0.52, 0.52]) {
+    const pillar = mesh(box, mat(0x2b2240), 0, 0.55, z, 0.26, 1.1, 0.18)
+    pillar.rotation.x = -z * 0.25
+    root.add(pillar)
+    root.add(mesh(octa, mat(PINK, PINK, 2), 0, 1.22, z * 0.84, 0.09, 0.17, 0.09))
+  }
+  const rings = [0.46, 0.32, 0.18].map((radius, i) => {
+    const ring = mesh(new THREE.TorusGeometry(radius, 0.035, 4, 7), mat(PINK, PINK, 2.4 - i * 0.4), 0, 0.62, 0, 1, 1, 1, false)
+    ring.rotation.y = Math.PI / 2
+    root.add(ring)
+    return ring
+  })
+  return { root, rings }
+}

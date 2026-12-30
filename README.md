@@ -1,55 +1,80 @@
-# Lockdown
+# Lockdown: Skyhold
 
-A one-minute tower-defense puzzle for the Cloud9 x JetBrains hackathon (Sky's The
-Limit, Event Mini Game track). Place up to 3 tools on an original tactical map, lock
-in, and watch the deterministic simulation play out live. Stop every attacker before
-they reach the core.
+A 3D isometric tower defense for a walk-up event booth, built for the
+Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
 
-![Gameplay](docs/screenshot-plan.png)
+Creatures pour out of a rift and march on your beacon across a floating island.
+They do not follow a fixed track: **they take the road that is under the least
+fire.** Every tower and wall you place redraws that road, and a dotted line shows
+the new one before you commit.
 
-## How to play
+## Play
 
-1. Click **Play**. You get 45 seconds to place tools on the plan screen.
-2. Pick a tool from the dock and click a grid cell:
-   - **Barrier** — blocks one cell. Attackers reroute around it; sealing every route is rejected.
-   - **Mist** — slows enemies to half speed inside its radius.
-   - **Sentry** — fires at the nearest enemy within range every couple of seconds.
-3. Click **Lock in** (or let the 45s clock run out) and watch the battle unfold in
-   real time on the same map.
-4. **Held** — every attacker stopped: 200 points per takedown, plus 150 for each
-   unused tool slot. **Breached** — the core fell, no points.
-5. Win and you can enter a 3-letter nickname on the local leaderboard. The result
-   screen returns to the start after 30 seconds of inactivity.
+- 8 waves per island, bosses on waves 4 and 8
+- 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
+- 4 towers with 3 levels each, plus walls to bend the road
+- 8 kinds of enemy, including flyers that ignore walls and healers
+- Call the next wave early for bonus gold
+- AI commander: watch it play from the menu, or switch it on mid-battle
+- Local top scores; the game returns to the menu when left idle
 
-Three levels with rising difficulty. Random placement loses — stacked sentries
-over a mist zone is the pattern that wins. Every level is proven winnable by unit
-tests, and a set of "naive" layouts is proven to lose.
+| Tower | Cost | Role |
+|---|---|---|
+| Ballista | 50 | Fast, single target, hits air |
+| Mortar | 90 | Splash damage, ground only |
+| Arc Spire | 110 | Chain lightning, ignores armor |
+| Rime Obelisk | 70 | Slows everything in range |
+| Wall | 10 | Bends the road (cannot seal it) |
+
+## Controls
+
+Mouse to pick and place. Keyboard shortcuts:
+
+| Key | Action |
+|---|---|
+| `1`–`5` | Pick Ballista, Mortar, Arc Spire, Rime Obelisk, Wall |
+| `U` / `X` | Upgrade / sell the selected tower |
+| `Space` | Send the next wave |
+| `Tab` | Change speed |
+| `P` | Pause |
+| `C` | AI commander |
+| `M` | Mute |
+| `Esc` | Deselect |
+
+Selling gives a full refund during the build pause in which the tower was
+placed, and 70% afterwards.
 
 ## Run it
 
+Requires Node.js 18 or newer and a browser with WebGL 2.
+
 ```bash
 npm install
-npm run dev      # local dev server
-npm run build    # static build in dist/ (works offline after load)
-npm test         # Vitest: determinism, placement rules, difficulty proofs
+npm run dev      # development server
+npm test         # engine tests
+npm run build    # production build in dist/
+npm run preview  # serve the production build
 ```
 
-No backend, no accounts. Scores live in `localStorage` and the game degrades
-gracefully if storage is unavailable.
+## How it works
 
-## Tech
+- `src/engine/` is a pure, deterministic fixed-step simulation with no DOM.
+  Ground enemies follow a Dijkstra flow field whose step cost grows with the
+  damage covering each tile, so the road shifts as defenses change.
+- `src/view/` renders the engine state with three.js. Towers, creatures, islands
+  and effects are all generated in code.
+- `src/audio.ts` synthesizes every sound with the Web Audio API. There are no
+  image, model or audio files in the game.
+- `tests/engine.test.ts` covers pathing, building rules, gold, determinism and
+  checks that the AI commander can clear every island while an empty field loses.
 
-TypeScript + Vite + Vitest. The simulation is a pure, fixed-step (1/60s) engine —
-the same `runSim()` produces the live playback on the plan map and the final
-result, and identical placements always produce identical outcomes. All art is
-original SVG. Developed in WebStorm (see [AI_SHOWCASE.md](AI_SHOWCASE.md) for the
-AI-assisted development log).
+The development log is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
-## For judges
+## Credits
 
-Open the hosted build (or `npm run dev`). A full round takes under a minute:
-Play → place tools → Lock in → watch → result → leaderboard. Mouse-only, no
-instructions needed. Works offline once loaded.
+- Gameplay inspired by [Cinderwatch](https://github.com/kevintngo/cinderwatch)
+  by kevintngo (MIT). No code, art or other assets were copied.
+- 3D rendering: [three.js](https://threejs.org/) (MIT).
 
 ## License
 

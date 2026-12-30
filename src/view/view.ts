@@ -1,0 +1,553 @@
+/** Keeps the 3D scene in step with the game. Reads the game, never changes it. */
+import * as THREE from 'three'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { ENEMIES, TOWERS, type TowerKind } from '../engine/data'
+import { canBuild, routeFrom, type Game, type GameEvent, type Tower } from '../engine/game'
+import { buildIsland, PALETTES, skyTexture, type Island } from './island'
+import { animateEnemy, beaconModel, enemyModel, riftModel, towerModel, type EnemyModel, type TowerModel } from './models'
+import { Fx } from './fx'
+import { box, ico, mat, mesh } from './kit'
+
+export interface Cell { c: number; r: number }
+
+const TOWER_SIZE = 1.25
+const ENEMY_SIZE = 1.3
+const AZIMUTH = 0.46
+const ELEVATION = 0.76
+
+const tiltShift = {
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, texel: { value: new THREE.Vector2() } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 vUv;
+    void main() {
+      float blur = smoothstep(0.22, 0.52, abs(vUv.y - 0.5)) * 2.6;
+      vec3 c = vec3(0.0);
+      float total = 0.0;
+      for (int i = -3; i <= 3; i++) {
+        for (int j = -1; j <= 1; j++) {
+          float w = 1.0 - abs(float(i)) * 0.2 - abs(float(j)) * 0.25;
+          c += texture2D(tDiffuse, vUv + vec2(float(j), float(i)) * texel * blur).rgb * w;
+          total += w;
+        }
+      }
+      c /= total;
+      float vignette = smoothstep(0.95, 0.32, length((vUv - 0.5) * vec2(1.05, 0.95)));
+      gl_FragColor = vec4(c * mix(0.62, 1.0, vignette), 1.0);
+    }`,
+}
+
+interface TowerView extends TowerModel { level: number; recoil: number }
+interface EnemyView extends EnemyModel { bar: THREE.Group; fill: THREE.Mesh; lastHp: number; pop: number }
+
+export class View {
+  private renderer: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 200)
+  private composer: EffectComposer
+  private bloom: UnrealBloomPass
+  private tilt: ShaderPass
+  private sun = new THREE.DirectionalLight(0xffffff, 2)
+  private hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 1)
+  private lamps: THREE.PointLight[] = []
+
+  private game!: Game
+  private island: Island | null = null
+  private world = new THREE.Group()
+  private fx = new Fx()
+  private towers = new Map<number, TowerView>()
+  private enemies = new Map<number, EnemyView>()
+  private shots = new Map<number, THREE.Object3D>()
+  private beacon = beaconModel()
+  private rifts: ReturnType<typeof riftModel>[] = []
+  private routeMesh: THREE.InstancedMesh
+  private previewMesh: THREE.InstancedMesh
+  private road: THREE.Vector3[][] = []
+  private preview: THREE.Vector3[][] = []
+  private ghost: THREE.Group | null = null
+  private ghostKey = ''
+  private cursor: THREE.Mesh
+  private range: THREE.Group
+  private layoutKey = ''
+  private t = 0
+  private shake = 0
+  private camHome = new THREE.Vector3()
+  private insets = { top: 90, bottom: 110, left: 0 }
+  private barBg = new THREE.MeshBasicMaterial({ color: 0x14102a, depthTest: false, transparent: true, opacity: 0.85 })
+  private barFg = new THREE.MeshBasicMaterial({ color: 0xff3d7f, depthTest: false, transparent: true, toneMapped: false })
+  private barBoss = new THREE.MeshBasicMaterial({ color: 0xffc65c, depthTest: false, transparent: true, toneMapped: false })
+  private barGeo = new THREE.PlaneGeometry(1, 1)
+
+  constructor(private canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.05
+
+    this.sun.position.set(-8, 14, 9)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 })
+    this.sun.shadow.bias = -0.0006
+    this.sun.shadow.normalBias = 0.02
+    this.scene.add(this.sun, this.hemi)
+    // a fixed pool: adding lights later would rebuild every shader
+    for (let i = 0; i < 9; i++) {
+      const lamp = new THREE.PointLight(0xffffff, 0, 4.5, 1.6)
+      this.lamps.push(lamp)
+      this.scene.add(lamp)
+    }
+
+    const arrow = new THREE.BufferGeometry()
+    arrow.setAttribute('position', new THREE.Float32BufferAttribute([
+      0.17, 0, 0, -0.08, 0, -0.14, -0.02, 0, 0, 0.17, 0, 0, -0.02, 0, 0, -0.08, 0, 0.14,
+    ], 3))
+    const chevrons = (color: number, opacity: number) => {
+      const im = new THREE.InstancedMesh(arrow, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }), 500)
+      im.frustumCulled = false
+      im.count = 0
+      return im
+    }
+    this.routeMesh = chevrons(0xff5c95, 0.8)
+    this.previewMesh = chevrons(0xfff2b0, 0.95)
+
+    this.cursor = new THREE.Mesh(new THREE.PlaneGeometry(0.94, 0.94), new THREE.MeshBasicMaterial({ color: 0x31e6d0, transparent: true, opacity: 0.4, depthWrite: false }))
+    this.cursor.rotation.x = -Math.PI / 2
+    this.cursor.visible = false
+
+    this.range = new THREE.Group()
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: 0x9f7bff, transparent: true, opacity: 0.14, depthWrite: false }))
+    const edge = new THREE.Mesh(new THREE.RingGeometry(0.975, 1, 64), new THREE.MeshBasicMaterial({ color: 0xd9ccff, transparent: true, opacity: 0.85, depthWrite: false }))
+    disc.rotation.x = edge.rotation.x = -Math.PI / 2
+    this.range.add(disc, edge)
+    this.range.visible = false
+
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
+    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.55, 0.86)
+    this.composer.addPass(this.bloom)
+    this.composer.addPass(new OutputPass())
+    this.tilt = new ShaderPass(tiltShift)
+    this.composer.addPass(this.tilt)
+  }
+
+  load(game: Game) {
+    this.game = game
+    this.scene.remove(this.world)
+    this.world = new THREE.Group()
+    this.towers.clear()
+    this.enemies.clear()
+    this.shots.clear()
+    this.fx = new Fx()
+    this.layoutKey = ''
+    this.ghost = null
+    this.ghostKey = ''
+
+    const p = PALETTES[game.island.biome]
+    this.scene.background = skyTexture(p)
+    this.sun.color.setHex(p.sun)
+    this.sun.intensity = p.sunPower
+    this.hemi.color.setHex(p.hemiSky)
+    this.hemi.groundColor.setHex(p.hemiGround)
+    this.hemi.intensity = p.hemiPower
+
+    this.island = buildIsland(game)
+    this.beacon = beaconModel()
+    this.beacon.root.position.copy(this.cellPos(game.core))
+    this.beacon.root.scale.setScalar(1.05)
+    this.rifts = game.spawns.map(s => {
+      const rift = riftModel()
+      rift.root.position.copy(this.cellPos(s))
+      this.world.add(rift.root)
+      return rift
+    })
+    this.world.add(this.island.root, this.beacon.root, this.fx.root, this.routeMesh, this.previewMesh, this.cursor, this.range)
+    this.scene.add(this.world)
+    this.lamps.forEach(l => { l.intensity = 0 })
+    this.resize()
+  }
+
+  setInsets(top: number, bottom: number, left = 0) {
+    this.insets = { top, bottom, left }
+    this.resize()
+  }
+
+  /** Fit the whole island between the HUD bars at any window shape. */
+  resize() {
+    const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight
+    this.renderer.setSize(w, h, false)
+    this.composer.setSize(w, h)
+    const ratio = this.renderer.getPixelRatio()
+    this.tilt.uniforms.texel.value.set(1 / (w * ratio), 1 / (h * ratio))
+    if (!this.game) return
+
+    const dir = new THREE.Vector3(Math.sin(AZIMUTH) * Math.cos(ELEVATION), Math.sin(ELEVATION), Math.cos(AZIMUTH) * Math.cos(ELEVATION))
+    this.camera.position.copy(dir).multiplyScalar(40)
+    this.camera.lookAt(0, 0, 0)
+    this.camera.updateMatrixWorld()
+    const inverse = this.camera.matrixWorldInverse
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+    const g = this.game
+    for (let r = 0; r < g.h; r++) {
+      for (let c = 0; c < g.w; c++) {
+        if (!g.tiles[r * g.w + c]) continue
+        for (const [dx, dz, y] of [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1.1], [1, 1, -1.6]]) {
+          const v = new THREE.Vector3(c + dx - g.w / 2, y, r + dz - g.h / 2).applyMatrix4(inverse)
+          minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x)
+          minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y)
+        }
+      }
+    }
+    const usable = Math.max(200, h - this.insets.top - this.insets.bottom)
+    const unit = Math.max((maxX - minX) / ((w - this.insets.left) * 0.95), (maxY - minY) / usable) // world units per pixel
+    const cx = (minX + maxX) / 2 - this.insets.left / 2 * unit
+    const cy = (minY + maxY) / 2 + (this.insets.top - this.insets.bottom) / 2 * unit
+    Object.assign(this.camera, { left: cx - w / 2 * unit, right: cx + w / 2 * unit, top: cy + h / 2 * unit, bottom: cy - h / 2 * unit })
+    this.camera.updateProjectionMatrix()
+    this.camHome.copy(this.camera.position)
+    this.fx.setScale(ratio / unit)
+    this.bloom.setSize(w, h)
+  }
+
+  private cellPos(i: number): THREE.Vector3 {
+    return new THREE.Vector3((i % this.game.w) + 0.5 - this.game.w / 2, 0, Math.floor(i / this.game.w) + 0.5 - this.game.h / 2)
+  }
+  private at(x: number, y: number, height = 0): THREE.Vector3 {
+    return new THREE.Vector3(x - this.game.w / 2, height, y - this.game.h / 2)
+  }
+
+  /** Screen position of a point in game coordinates. */
+  project(x: number, y: number, height: number): { x: number; y: number } {
+    const v = this.at(x, y, height).project(this.camera)
+    return { x: (v.x + 1) / 2 * this.canvas.clientWidth, y: (1 - v.y) / 2 * this.canvas.clientHeight }
+  }
+
+  /** Grid cell under the pointer. Tall buildings are picked by their bodies too. */
+  pick(clientX: number, clientY: number): Cell | null {
+    const rect = this.canvas.getBoundingClientRect()
+    const ndc = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1)
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, this.camera)
+    const hits = ray.intersectObjects([...this.towers.values()].map(t => t.root), true)
+    if (hits.length) {
+      let o: THREE.Object3D | null = hits[0].object
+      while (o && o.userData.cell === undefined) o = o.parent
+      if (o) return o.userData.cell as Cell
+    }
+    const point = new THREE.Vector3()
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) return null
+    const c = Math.floor(point.x + this.game.w / 2), r = Math.floor(point.z + this.game.h / 2)
+    return c >= 0 && r >= 0 && c < this.game.w && r < this.game.h ? { c, r } : null
+  }
+
+  /** Ghost building, its range, and the road walkers would take if it were real. */
+  hover(cell: Cell | null, kind: TowerKind | null) {
+    const g = this.game
+    const key = cell && kind ? `${kind}:${cell.c},${cell.r}:${this.layoutKey}` : ''
+    const free = cell && kind && !g.at[cell.r * g.w + cell.c] && g.tiles[cell.r * g.w + cell.c] === 1
+    this.cursor.visible = !!(cell && g.tiles[cell.r * g.w + cell.c] === 1)
+    if (cell) this.cursor.position.copy(this.at(cell.c + 0.5, cell.r + 0.5, 0.02))
+    const why = free ? canBuild(g, kind!, cell!.c, cell!.r, true) : null
+    const affordable = kind ? g.gold >= TOWERS[kind].cost[0] : true
+    ;(this.cursor.material as THREE.MeshBasicMaterial).color.setHex(why || !affordable ? 0xff3d5a : 0x31e6d0)
+    if (key === this.ghostKey) return
+    this.ghostKey = key
+    if (this.ghost) { this.world.remove(this.ghost); this.ghost = null }
+    this.preview = []
+    if (!free) return
+    const model = towerModel(kind!, 0)
+    model.root.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return
+      const m = (o.material as THREE.MeshStandardMaterial).clone()
+      m.transparent = true
+      m.opacity = 0.55
+      o.material = m
+      o.castShadow = false
+    })
+    model.root.position.copy(this.at(cell!.c + 0.5, cell!.r + 0.5))
+    if (kind !== 'wall') model.root.scale.setScalar(TOWER_SIZE)
+    this.ghost = model.root
+    this.world.add(this.ghost)
+    if (!why) this.preview = g.spawns.map(s => this.path(routeFrom(g, s, { kind: kind!, ...cell! })))
+  }
+
+  showRange(x: number, y: number, radius: number) {
+    this.range.visible = radius > 0
+    this.range.position.copy(this.at(x, y, 0.035))
+    this.range.scale.setScalar(radius || 1)
+  }
+  hideRange() { this.range.visible = false }
+
+  private path(cells: number[]): THREE.Vector3[] {
+    return cells.map(i => this.cellPos(i).setY(0.045))
+  }
+
+  private drawChevrons(mesh: THREE.InstancedMesh, roads: THREE.Vector3[][]) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0)
+    let n = 0
+    const spacing = 0.55
+    for (const road of roads) {
+      let carry = (this.t * 0.9) % spacing
+      for (let i = 0; i < road.length - 1 && n < 500; i++) {
+        const a = road[i], b = road[i + 1]
+        const len = a.distanceTo(b)
+        q.setFromAxisAngle(up, -Math.atan2(b.z - a.z, b.x - a.x))
+        for (; carry < len && n < 500; carry += spacing) {
+          m.compose(a.clone().lerp(b, carry / len), q, s)
+          mesh.setMatrixAt(n++, m)
+        }
+        carry -= len
+      }
+    }
+    mesh.count = n
+    mesh.instanceMatrix.needsUpdate = true
+  }
+
+  handle(events: GameEvent[]) {
+    const g = this.game
+    for (const ev of events) {
+      if (ev.type === 'build' || ev.type === 'upgrade') {
+        const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
+        this.fx.burst(p.x, 0.2, p.z, { count: 26, color: ev.type === 'build' ? 0xd9cbb8 : 0xffd166, speed: 1.6, up: 1.8, life: 0.7 })
+        this.fx.ring(p.x, 0.06, p.z, 0.85, ev.type === 'build' ? 0xffffff : 0xffd166)
+      } else if (ev.type === 'sell') {
+        const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
+        this.fx.burst(p.x, 0.3, p.z, { count: 20, color: 0xffc65c, speed: 1.2, up: 2.4, life: 0.8 })
+      } else if (ev.type === 'shot') {
+        const view = this.towers.get(ev.tower.id)
+        if (view) {
+          view.recoil = 1
+          if (ev.tower.kind === 'mortar') {
+            const p = view.root.position
+            this.fx.burst(p.x, view.tip, p.z, { count: 10, color: 0xffa040, speed: 1, life: 0.35 })
+          }
+        }
+      } else if (ev.type === 'arc') {
+        const view = this.towers.get(ev.tower.id)
+        const start = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5, (view?.tip ?? 1) * TOWER_SIZE)
+        this.fx.lightning([start, ...ev.points.map(p => this.at(p.x, p.y, p.flies ? 0.95 : 0.4))], 0xa487ff)
+      } else if (ev.type === 'pulse') {
+        const s = TOWERS.frost.levels[ev.tower.level]
+        const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
+        this.fx.ring(p.x, 0.09, p.z, s.range, 0x7ff6ff, 0.55, 0.45)
+        this.fx.burst(p.x, 0.5, p.z, { count: 8, color: 0x9ffaff, speed: s.range * 1.2, up: 0.2, life: 0.7, gravity: 0.2, size: 0.1 })
+      } else if (ev.type === 'explode') {
+        const p = this.at(ev.x, ev.y)
+        this.fx.burst(p.x, 0.2, p.z, { count: 34, color: 0xff8a2a, speed: 2.6, up: 2.6, life: 0.6, size: 0.2 })
+        this.fx.burst(p.x, 0.2, p.z, { count: 12, color: 0x8c7a99, speed: 1, up: 1.4, life: 1, size: 0.24, gravity: 0.8 })
+        this.fx.ring(p.x, 0.08, p.z, ev.radius, 0xffc078)
+        this.shake = Math.max(this.shake, 0.06)
+      } else if (ev.type === 'hit') {
+        const p = this.at(ev.x, ev.y)
+        this.fx.burst(p.x, ev.flies ? 0.95 : 0.4, p.z, { count: 5, color: 0x8ffff0, speed: 1.2, life: 0.25, size: 0.1 })
+      } else if (ev.type === 'death') {
+        const p = this.at(ev.enemy.x, ev.enemy.y)
+        const boss = !!ENEMIES[ev.enemy.kind].boss
+        this.fx.burst(p.x, 0.45, p.z, { count: boss ? 160 : 18, color: 0xff4d94, speed: boss ? 4 : 1.8, up: boss ? 4 : 1.8, life: boss ? 1.3 : 0.6, size: boss ? 0.26 : 0.15 })
+        this.fx.burst(p.x, 0.45, p.z, { count: boss ? 40 : 3, color: 0xffd166, speed: 0.8, up: 2.6, life: 0.8, size: 0.13, gravity: 5 })
+        if (boss) { this.fx.ring(p.x, 0.1, p.z, 3, 0xffb0d0, 0.8, 0.9); this.shake = 0.35 }
+      } else if (ev.type === 'spawn') {
+        const p = this.at(ev.enemy.x, ev.enemy.y)
+        this.fx.burst(p.x, 0.6, p.z, { count: 8, color: 0xff3d7f, speed: 1, up: 0.8, life: 0.5 })
+      } else if (ev.type === 'leak') {
+        const p = this.cellPos(g.core)
+        this.fx.burst(p.x, 1.5, p.z, { count: 50, color: 0xff2d55, speed: 3, up: 2, life: 0.8, size: 0.2 })
+        this.fx.ring(p.x, 0.5, p.z, 1.8, 0xff2d55, 0.5, 0.9)
+        this.shake = Math.max(this.shake, 0.18)
+      } else if (ev.type === 'won') {
+        const p = this.cellPos(g.core)
+        for (const color of [0x7c4dff, 0x31e6d0, 0xffd166]) this.fx.burst(p.x, 1.8, p.z, { count: 90, color, speed: 5, up: 6, life: 2, size: 0.22, gravity: 4 })
+      }
+    }
+  }
+
+  private syncTowers(dt: number) {
+    const g = this.game
+    const alive = new Set<number>()
+    let key = ''
+    for (const t of g.towers) {
+      alive.add(t.id)
+      key += `${t.id}.${t.level};`
+      let v = this.towers.get(t.id)
+      if (!v || v.level !== t.level) {
+        const fresh = !v
+        if (v) this.world.remove(v.root)
+        v = { ...towerModel(t.kind, t.level), level: t.level, recoil: 0 }
+        v.root.position.copy(this.at(t.c + 0.5, t.r + 0.5))
+        v.root.userData.cell = { c: t.c, r: t.r }
+        v.root.scale.setScalar(fresh ? 0.1 : 0.8)
+        this.towers.set(t.id, v)
+        this.world.add(v.root)
+      }
+      const size = t.kind === 'wall' ? 1 : TOWER_SIZE
+      const s = v.root.scale.x
+      if (s !== size) v.root.scale.setScalar(Math.abs(size - s) < 0.01 ? size : s + (size - s) * Math.min(1, dt * 12))
+      this.aim(v, t, dt)
+    }
+    for (const [id, v] of this.towers) {
+      if (alive.has(id)) continue
+      this.world.remove(v.root)
+      this.towers.delete(id)
+    }
+    if (key !== this.layoutKey) {
+      this.layoutKey = key
+      this.road = g.spawns.map(s => this.path(routeFrom(g, s)))
+    }
+  }
+
+  private aim(v: TowerView, t: Tower, dt: number) {
+    if (v.turret) {
+      const want = -t.aim
+      const diff = Math.atan2(Math.sin(want - v.turret.rotation.y), Math.cos(want - v.turret.rotation.y))
+      v.turret.rotation.y += diff * Math.min(1, dt * 14)
+      v.recoil = Math.max(0, v.recoil - dt * 6)
+      v.turret.position.x = -Math.cos(t.aim) * v.recoil * 0.08
+      v.turret.position.z = -Math.sin(t.aim) * v.recoil * 0.08
+    }
+    v.spin.forEach(o => {
+      if (t.kind === 'arc') { o.rotation.y += dt * 3; o.rotation.x += dt * 2 }
+      else o.rotation.z += dt * 1.4
+    })
+  }
+
+  private syncEnemies(dt: number) {
+    const g = this.game
+    const alive = new Set<number>()
+    for (const e of g.enemies) {
+      alive.add(e.id)
+      const def = ENEMIES[e.kind]
+      let v = this.enemies.get(e.id)
+      if (!v) {
+        const model = enemyModel(e.kind)
+        const bar = new THREE.Group()
+        const width = def.boss ? 1.4 : 0.56
+        const bg = new THREE.Mesh(this.barGeo, this.barBg)
+        bg.scale.set(width + 0.05, def.boss ? 0.16 : 0.11, 1)
+        bg.renderOrder = 10
+        const fill = new THREE.Mesh(this.barGeo, def.boss ? this.barBoss : this.barFg)
+        fill.renderOrder = 11
+        fill.userData.width = width
+        bar.add(bg, fill)
+        bar.position.y = model.height
+        model.root.add(bar)
+        model.root.scale.setScalar(def.boss ? 1.15 : ENEMY_SIZE)
+        model.body.rotation.y = -e.heading
+        v = { ...model, bar, fill, lastHp: e.hp, pop: 0 }
+        this.enemies.set(e.id, v)
+        this.world.add(v.root)
+      }
+      v.root.position.copy(this.at(e.x, e.y))
+      const diff = Math.atan2(Math.sin(-e.heading - v.body.rotation.y), Math.cos(-e.heading - v.body.rotation.y))
+      v.body.rotation.y += diff * Math.min(1, dt * 10)
+      if (e.hp < v.lastHp - 1) v.pop = 1
+      v.lastHp = e.hp
+      v.pop = Math.max(0, v.pop - dt * 8)
+      v.body.scale.setScalar(1 + v.pop * 0.14)
+      animateEnemy(e.kind, v, this.t * (e.slowT > 0 ? 0.5 : 1), e.id)
+      if (e.slowT > 0 && Math.random() < dt * 7) {
+        this.fx.burst(v.root.position.x, 0.4, v.root.position.z, { count: 1, color: 0x9ffaff, speed: 0.3, up: 0.4, life: 0.6, gravity: 0, size: 0.11 })
+      }
+      const k = Math.max(0, e.hp / e.maxHp)
+      v.bar.visible = k < 0.999 || !!def.boss
+      v.bar.quaternion.copy(this.camera.quaternion)
+      const width = v.fill.userData.width as number
+      v.fill.scale.set(Math.max(0.001, width * k), def.boss ? 0.1 : 0.065, 1)
+      v.fill.position.x = -width * (1 - k) / 2
+    }
+    for (const [id, v] of this.enemies) {
+      if (alive.has(id)) continue
+      this.world.remove(v.root)
+      this.enemies.delete(id)
+    }
+  }
+
+  private syncShots() {
+    const alive = new Set<number>()
+    for (const s of this.game.shots) {
+      alive.add(s.id)
+      let o = this.shots.get(s.id)
+      if (!o) {
+        o = s.kind === 'mortar'
+          ? mesh(ico, mat(0x2b2440, 0xff7a1f, 1.6), 0, 0, 0, 0.13)
+          : mesh(box, mat(0xd8fff8, 0x31e6d0, 2.6), 0, 0, 0, 0.36, 0.045, 0.045, false)
+        this.shots.set(s.id, o)
+        this.world.add(o)
+      }
+      const p = Math.min(1, s.t / s.dur)
+      const x = s.x0 + (s.x1 - s.x0) * p, y = s.y0 + (s.y1 - s.y0) * p
+      const height = s.kind === 'mortar' ? 1 - p * 0.9 + Math.sin(p * Math.PI) * 2.2 : 1 - p * 0.55
+      o.position.copy(this.at(x, y, height))
+      o.rotation.y = -Math.atan2(s.y1 - s.y0, s.x1 - s.x0)
+      if (s.kind === 'mortar' && Math.random() < 0.7) {
+        this.fx.burst(o.position.x, o.position.y, o.position.z, { count: 1, color: 0xff8a2a, speed: 0.1, up: 0.1, life: 0.3, gravity: 0, size: 0.12 })
+      }
+    }
+    for (const [id, o] of this.shots) {
+      if (alive.has(id)) continue
+      this.world.remove(o)
+      this.shots.delete(id)
+    }
+  }
+
+  private lights() {
+    let n = 0
+    const set = (p: THREE.Vector3, height: number, color: number, power: number) => {
+      if (n >= this.lamps.length) return
+      const l = this.lamps[n++]
+      l.position.set(p.x, height, p.z)
+      l.color.setHex(color)
+      l.intensity = power * (0.92 + Math.sin(this.t * 9 + n * 2.3) * 0.08)
+    }
+    set(this.beacon.root.position, 2.2, 0x9f7bff, 14)
+    for (const r of this.rifts) set(r.root.position, 1, 0xff3d7f, 6)
+    const glowing = [...this.game.towers].filter(t => t.kind !== 'wall').sort((a, b) => b.level - a.level)
+    for (const t of glowing) {
+      const v = this.towers.get(t.id)
+      if (!v) continue
+      const color = t.kind === 'arc' ? 0x9f7bff : t.kind === 'frost' ? 0x4ff0ff : 0xffa050
+      set(v.root.position, v.tip * TOWER_SIZE + 0.35, color, 4)
+    }
+    while (n < this.lamps.length) this.lamps[n++].intensity = 0
+  }
+
+  render(dt: number) {
+    this.t += dt
+    const g = this.game
+    this.syncTowers(dt)
+    this.syncEnemies(dt)
+    this.syncShots()
+    this.island!.animate(this.t)
+
+    this.beacon.crystal.rotation.y += dt * 0.9
+    this.beacon.crystal.position.y = 1.75 + Math.sin(this.t * 1.8) * 0.08
+    this.beacon.rings[0].rotation.set(Math.PI / 2 + Math.sin(this.t) * 0.35, this.t * 0.7, 0)
+    this.beacon.rings[1].rotation.set(Math.PI / 2 - Math.cos(this.t * 0.8) * 0.3, -this.t * 0.5, 0)
+    for (const r of this.rifts) r.rings.forEach((ring, i) => { ring.rotation.x += dt * (i % 2 ? -2.2 : 1.6) })
+    for (const r of this.rifts) {
+      if (Math.random() < dt * 14) this.fx.burst(r.root.position.x, 0.62, r.root.position.z, { count: 1, color: 0xff5c95, speed: 0.5, up: 0.7, life: 0.9, gravity: -0.3, spread: 0.7 })
+    }
+    if (Math.random() < dt * 10) {
+      this.fx.burst((Math.random() - 0.5) * g.w, Math.random() * 2, (Math.random() - 0.5) * g.h, { count: 1, color: PALETTES[g.island.biome].mote, speed: 0.25, up: 0.3, life: 3, gravity: -0.02, size: 0.08 })
+    }
+
+    this.drawChevrons(this.routeMesh, this.road)
+    this.drawChevrons(this.previewMesh, this.preview)
+    ;(this.routeMesh.material as THREE.MeshBasicMaterial).opacity = this.preview.length ? 0.3 : g.phase === 'build' ? 0.9 : 0.4
+
+    this.lights()
+    this.fx.update(dt)
+    this.shake = Math.max(0, this.shake - dt * 0.7)
+    this.camera.position.copy(this.camHome)
+    if (this.shake > 0) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake
+      this.camera.position.y += (Math.random() - 0.5) * this.shake
+    }
+    this.composer.render(dt)
+  }
+}

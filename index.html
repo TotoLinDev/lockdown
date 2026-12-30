@@ -1,32 +1,75 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lockdown</title><link rel="stylesheet" href="/src/style.css"><body>
-<main class="screen" id="loading"><svg width="120" height="120" viewBox="0 0 120 120" aria-label="Loading"><circle class="corep core" cx="60" cy="60" r="34"/><circle class="coredot" cx="60" cy="60" r="14"/></svg></main>
-<main class="screen" id="start">
-  <svg class="map" id="startmap" viewBox="-8 -8 976 664" aria-hidden="true"></svg>
-  <div class="veil"></div>
-  <div class="hero"><h1>Lockdown</h1><button class="cta" id="play">Play</button></div>
-</main>
-<main class="screen" id="plan" hidden>
-  <header class="bar"><div class="l">Defense</div><div class="m" id="clock">0:45</div><div class="r" id="foes">Attack 5</div></header>
-  <div class="stage"><svg class="map" id="planmap" viewBox="-8 -8 976 664"></svg></div>
-  <div class="dock">
-    <button class="tool on" data-t="barrier"><svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="20"/></svg><span>Barrier</span></button>
-    <button class="tool" data-t="mist"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="17" opacity=".45"/><circle cx="24" cy="24" r="8"/></svg><span>Mist</span></button>
-    <button class="tool" data-t="sentry"><svg viewBox="0 0 48 48"><circle cx="24" cy="28" r="13"/><rect x="20" y="4" width="8" height="18"/></svg><span>Sentry</span></button>
-    <button class="cta" id="lockin">Lock in</button>
+<!doctype html>
+<html lang="en" translate="no">
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lockdown: Skyhold</title>
+<link rel="stylesheet" href="/src/style.css">
+<body>
+<canvas id="scene"></canvas>
+<div id="flash"></div>
+<div id="floats"></div>
+
+<div id="hud" hidden>
+  <div class="panel stats">
+    <span class="stat lives" title="Beacon health"><svg viewBox="0 0 24 24"><path d="M12 2 20 9 12 22 4 9Z"/></svg><b id="lives">20</b></span>
+    <span class="stat gold" title="Gold"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg><b id="gold">0</b></span>
   </div>
-</main>
-<main class="screen" id="result" hidden>
-  <header class="bar"><div class="l" id="rdef">Defense 0</div><div class="m" id="rverdict">Held</div><div class="r" id="ratk">Attack 5</div></header>
-  <div class="body">
-    <svg class="map" id="resmap" viewBox="-8 -8 976 664"></svg>
-    <div class="panel">
-      <div class="big" id="score">0</div>
-      <ol class="ranks" id="ranks"></ol>
-      <div class="name" id="namebox" hidden><input id="nick" maxlength="3" aria-label="Your initials" autocomplete="off"><button class="cta" id="save" style="font-size:22px;padding:12px 36px">Save</button></div>
+
+  <div class="panel wave">
+    <div class="wavehead"><b id="wavenum">Wave 1/8</b><span id="islandname"></span></div>
+    <div id="incoming"></div>
+    <button id="call">Send wave</button>
+    <div class="meter"><i id="meter"></i></div>
+  </div>
+
+  <div class="panel tools">
+    <button id="auto" title="AI commander (C)">AI</button>
+    <button id="speed" title="Speed (Tab)">1×</button>
+    <button id="pause" title="Pause (P)"><svg viewBox="0 0 24 24"><path id="pauseicon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="mute" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Z"/><path id="waves" d="M16 8q3 4 0 8M18.5 5.5q5 6.500 0 13" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+    <button id="quit" title="Main menu"><svg viewBox="0 0 24 24"><path d="M6 4.6 12 10.600 18 4.600 19.400 6 13.400 12 19.400 18 18 19.400 12 13.400 6 19.400 4.600 18 10.600 12 4.600 6Z"/></svg></button>
+  </div>
+
+  <nav id="dock"></nav>
+
+  <div class="panel popup" id="popup" hidden>
+    <div class="ptitle"><b id="pname"></b><span id="pips"></span></div>
+    <button id="up"></button>
+    <button id="sell"></button>
+  </div>
+
+  <div id="banner"></div>
+</div>
+
+<section id="menu" hidden>
+  <div class="title">
+    <h1>Lockdown</h1>
+    <h2>Skyhold</h2>
+    <div class="islands" id="islands"></div>
+    <button class="cta" id="play">Play</button>
+  </div>
+</section>
+
+<section id="end" hidden>
+  <div class="card">
+    <h2 id="verdict"></h2>
+    <div class="big" id="score">0</div>
+    <div class="summary" id="summary"></div>
+    <ol id="ranks"></ol>
+    <form id="nameform" hidden>
+      <input id="nick" maxlength="3" aria-label="Your initials" autocomplete="off" spellcheck="false">
+      <button class="cta small">Save</button>
+    </form>
+    <div class="actions">
       <button class="cta" id="again">Play again</button>
+      <button class="ghost" id="home">Menu</button>
     </div>
   </div>
-</main>
-<div id="toast" hidden><span id="toastmsg"></span><button id="toastbtn" hidden>Retry</button></div>
+</section>
+
+<div id="toast" hidden></div>
+<div id="fail" hidden>This game needs a browser with WebGL 2 turned on.</div>
 <script type="module" src="/src/main.ts"></script>
-</body></html>
+</body>
+</html>
