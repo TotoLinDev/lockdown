@@ -74,6 +74,19 @@ coordinate math ignored SVG letterboxing, so clicks landed one cell off
 `getScreenCTM()` conversion. The engine itself was deterministic and correct the
 whole time.
 
+## 2026-12-30 — Polish round (PLAN step 5 wrap-up)
+
+- Verified both required resolutions (1366×768, 1920×1080): no scrollbars, map and
+  dock fully visible, clock ticking. Used Playwright `getBoundingClientRect` checks.
+- Verified the two "boring" timers for real (45s auto-lock-in → breach result with
+  no tools; 30s idle on result → back to start screen). First attempt used a 30s
+  waitForFunction timeout against a 45s timer — simply raise the timeout; not a bug.
+- Polish added: verdict text colored (teal Held / pink Breached), foe spawn
+  scale-in animation, core pulse effect on breach, all respecting
+  `prefers-reduced-motion`.
+- Unit tests still 17/17; `npx tsc` clean; full browser flow re-verified, zero
+  console errors. Committed.
+
 ## 📸 Screenshot moments (for the submission video)
 
 Good moments to capture now or later from `npm run dev`:
