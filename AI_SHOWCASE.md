@@ -87,6 +87,37 @@ whole time.
 - Unit tests still 17/17; `npx tsc` clean; full browser flow re-verified, zero
   console errors. Committed.
 
+## 2026-12-30 — Independent review round + playback bug fix
+
+Ran an independent AI review agent against SPEC.md and the scoring criteria while I
+was away from the code. Findings and what happened:
+
+1. **[HIGH] Placement order changed sim results** — the sim iterated `placed` in
+   click order, so barrier/mist/sentry ordering affected damage timing. Fix:
+   `normalizePlaced()` in `sim.ts` sorts tools (barrier → mist → sentry, then by
+   cell) before `newSim()`; added a regression test that two orderings produce
+   identical results. Tests now 18/18.
+2. **[MED] `levelIdx` never reset** — returning to start then playing again resumed
+   at the last level. Fix: `levelIdx = 0` in `initStart()`.
+3. **[LOW] `playRAF` not cleared on sim finish** — stale handle. Fix: set 0.
+4. Empty nickname saves as "???" — accepted, arcade convention.
+
+### User-reported playback bug (the good catch)
+
+User: enemies were invisible after Lock in, and diagnosed it themselves before I
+could: `renderSim()` does `g.innerHTML = ''` every frame and rebuilds foes, so the
+always-on CSS `.foe` spawn animation restarted from `scale(0)` every single frame.
+Fix: spawn class is now applied only when the foe first appears
+(`S.t - f.born < DT * 1.5`), passed as a parameter to `drawFoe()`. Checked tracers
+(opacity fade, no CSS animation — unaffected) and core hit (guarded by
+`classList.contains('hit')`, on a static element — fine).
+
+Verified in headless Chromium with screenshots: mid-battle frame shows foes visible
+and advancing, teal inside mist, purple tracer line mid-fire; result screen Held.
+Committed as `48ff931`.
+
+📸 All four screenshot moments above are now captured and confirmed on-screen.
+
 ## 📸 Screenshot moments (for the submission video)
 
 Good moments to capture now or later from `npm run dev`:
