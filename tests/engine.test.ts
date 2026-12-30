@@ -39,6 +39,11 @@ describe('determinism', () => {
     const b = runSim(L1, placed)
     expect(a).toEqual(b)
   })
+  it('placement order never changes the result', () => {
+    const a: Tool[] = [{ t: 'sentry', c: 7, r: 2 }, { t: 'sentry', c: 7, r: 3 }, { t: 'mist', c: 5, r: 4 }]
+    const b: Tool[] = [{ t: 'mist', c: 5, r: 4 }, { t: 'sentry', c: 7, r: 3 }, { t: 'sentry', c: 7, r: 2 }]
+    expect(runSim(L1, a)).toEqual(runSim(L1, b))
+  })
   it('stepwise sim matches headless run', () => {
     const placed: Tool[] = [{ t: 'sentry', c: 5, r: 4 }]
     const S = newSim(L1, placed)

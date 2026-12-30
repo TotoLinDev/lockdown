@@ -43,8 +43,8 @@ export function drawTool(g: SVGElement, p: Tool, mistR: number, sentryR: number,
   }
 }
 
-export function drawFoe(g: SVGElement, x: number, y: number, slow = false) {
-  g.appendChild(el('path', { class: 'foe' + (slow ? ' slowed' : ''), d: `M${x - 22} ${y - 20}L${x + 22} ${y}L${x - 22} ${y + 20}Z` }))
+export function drawFoe(g: SVGElement, x: number, y: number, slow = false, spawn = false) {
+  g.appendChild(el('path', { class: 'foe' + (slow ? ' slowed' : '') + (spawn ? ' spawn' : ''), d: `M${x - 22} ${y - 20}L${x + 22} ${y}L${x - 22} ${y + 20}Z` }))
 }
 
 export function drawTracer(g: SVGElement, x1: number, y1: number, x2: number, y2: number, life: number) {

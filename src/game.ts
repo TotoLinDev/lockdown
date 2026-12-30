@@ -43,6 +43,7 @@ function toast(msg: string, err = false, retry = false) {
 
 /* ---- start ---- */
 function initStart() {
+  levelIdx = 0
   drawStartDemo($('startmap') as unknown as SVGSVGElement, level().rocks, routePoints(level(), [])!)
 }
 $('play').onclick = () => { go('loading'); pending = 'plan' }
@@ -152,19 +153,27 @@ function startPlayback() {
     const remaining = level().foes - sim!.stopped - sim!.foes.filter(f => f.done).length
     ;($('foes') as HTMLElement).textContent = 'Attack ' + remaining
     if (!sim!.finished) playRAF = requestAnimationFrame(frame)
-    else { finalize(sim!); setTimeout(() => go('result'), 900) }
+    else { playRAF = 0; finalize(sim!); setTimeout(() => go('result'), 900) }
   }
   playRAF = requestAnimationFrame(frame)
 }
 function renderSim(g: SVGElement, S: Sim) {
   g.innerHTML = ''
-  S.foes.forEach(f => { if (S.t >= f.born && !f.done && !f.dead) drawFoe(g, f.x, f.y, f.slow) })
+  S.foes.forEach(f => {
+    if (S.t >= f.born && !f.done && !f.dead) {
+      // spawn animation only on the first frame the foe appears
+      drawFoe(g, f.x, f.y, f.slow, S.t - f.born < DT * 1.5)
+    }
+  })
   S.tracers.forEach(tr => drawTracer(g, tr.x1, tr.y1, tr.x2, tr.y2, tr.life))
 }
 function coreHitFx() {
   const svg = $('planmap') as unknown as SVGSVGElement
   const core = svg.querySelector('.corep')
-  if (core) { core.classList.add('hit'); setTimeout(() => core.classList.remove('hit'), 450) }
+  if (core && !core.classList.contains('hit')) {
+    core.classList.add('hit')
+    setTimeout(() => core.classList.remove('hit'), 450)
+  }
 }
 function finalize(S: Sim) {
   result = {

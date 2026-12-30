@@ -29,8 +29,16 @@ export interface Sim {
 
 export const DT = 1 / 60
 
+/** Canonical ordering so the sim result never depends on placement click order. */
+export function normalizePlaced(placed: Tool[]): Tool[] {
+  const rank = (t: Tool['t']) => (t === 'barrier' ? 0 : t === 'mist' ? 1 : 2)
+  return placed.slice().sort((a, b) =>
+    rank(a.t) - rank(b.t) || a.c - b.c || a.r - b.r)
+}
+
 /** Create a fresh simulation from a level and a placement. Pure: no external state. */
 export function newSim(level: Level, placed: Tool[]): Sim {
+  placed = normalizePlaced(placed)
   const pts = routePoints(level, placed) ?? fallbackPts(level)
   return {
     level, placed: placed.slice(), pts,
