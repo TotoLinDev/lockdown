@@ -116,7 +116,8 @@ At the author's request, Claude operated WebStorm on the author's Mac by mouse
 clicks, with the author approving screen control each time.
 
 - Two shared run configurations were added in `.run/`. **Unit tests** was started
-  with WebStorm's Run button: 31 tests passed.
+  with WebStorm's Run button: 31 tests passed. After the second review the run was
+  repeated on the finished code: 36 tests passed.
 - WebStorm's inspections were read file by file in the Problems panel, then run
   once on the whole project with Inspect Code (174 items, 103 of them spelling
   hints such as hex colors and shader words).
