@@ -1,6 +1,6 @@
 # Lockdown: Skyhold
 
-**Play it now: https://totolindev.github.io/lockdown/** (desktop browser with mouse)
+**Play it now: https://totolindev.github.io/lockdown/** (best on a computer with a mouse; also runs on a phone held sideways)
 
 A 3D isometric tower defense for a walk-up event booth, built for the
 Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
@@ -22,6 +22,9 @@ the new one before you commit.
 - AI commander: watch it play from the menu, or switch it on mid-battle
 - The paved trail follows the creatures' real road; where they stop walking,
   the grass grows back
+- Kills play a rising scale in tune with the background music; explosions flatten
+  the grass, creatures shatter into rubble, coins fly to your purse
+- Vibration on phones that support it and on connected gamepads
 - Local top scores; the game returns to the menu when left idle
 
 | Tower | Cost | Role |
@@ -71,11 +74,12 @@ npm run preview  # serve the production build
   damage covering each tile, so the road shifts as defenses change.
 - `src/view/` renders the engine state with three.js. Towers, creatures, islands
   and effects are all generated in code; `textures.ts` paints the grass, soil,
-  stone and paving on the GPU when an island is first visited. If the frame rate
+  stone and paving on the GPU when an island is first visited, and
+  `buildings.ts` lays the citadel, bridge and towers. If the frame rate
   stays low, the renderer lowers its resolution by itself.
 - `src/tutorial.ts` lists the steps of the guided first battle. It runs inside a
   real game that simply carries on when the lesson ends.
-- `src/audio.ts` synthesizes every sound with the Web Audio API. There are no
+- `src/audio.ts` synthesizes every sound and the music with the Web Audio API. There are no
   image, model or audio files in the game.
 - `tests/engine.test.ts` covers pathing, building rules, gold, determinism and
   checks that the AI commander can clear every island while an empty field loses.

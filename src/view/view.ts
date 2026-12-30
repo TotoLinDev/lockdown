@@ -4,14 +4,16 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
-import { ENEMIES, TOWERS, type TowerKind } from '../engine/data'
+import { ENEMIES, TOWERS, type EnemyKind, type TowerKind } from '../engine/data'
 import { canBuild, routeFrom, type Game, type GameEvent, type Tower } from '../engine/game'
-import { buildIsland, type Island } from './island'
+import { BEACON_TIP } from './buildings'
+import { buildIsland, CITADEL, type Island } from './island'
 import { PALETTES } from './palette'
 import { environment } from './sky'
 import { prepareGrain } from './textures'
 import { animateEnemy, beaconModel, enemyModel, riftModel, towerModel, type EnemyModel, type TowerModel } from './models'
 import { Fx } from './fx'
+import { gust, moveAir } from './surface'
 import { box, ico, mat, mesh } from './kit'
 
 export interface Cell { c: number; r: number }
@@ -30,7 +32,7 @@ class ScenePass extends Pass {
   private copy = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: { from: { value: this.smooth.texture } }, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'varying vec2 vUv; uniform sampler2D from; void main() { gl_FragColor = texture2D(from, vUv); }',
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D from; void main() { vec4 c = texture2D(from, vUv); // one bad pixel would spread through the glow and black out the screen\n gl_FragColor = dot(c.rgb, vec3(1.0)) < 1e4 ? c : vec4(0.0, 0.0, 0.0, 1.0); }',
   }))
   constructor(private scene: THREE.Scene, private camera: THREE.Camera) {
     super()
@@ -78,8 +80,13 @@ const lens = {
     }`,
 }
 
-interface TowerView extends TowerModel { level: number; recoil: number }
+interface TowerView extends TowerModel { level: number; recoil: number; age: number; dropped: boolean }
 interface EnemyView extends EnemyModel { bar: THREE.Group; fill: THREE.Mesh; lastHp: number; pop: number }
+
+/** colour of the pieces a creature breaks into */
+const BODY: Record<EnemyKind, number> = {
+  drifter: 0x5a3f7c, skitter: 0xa8325f, bulwark: 0x6b6588, splitter: 0xff86c2, mote: 0xff86c2, gale: 0x5f8ad8, mender: 0x2f6b55, tempest: 0x4a3a78,
+}
 
 export class View {
   private renderer: THREE.WebGLRenderer
@@ -112,6 +119,9 @@ export class View {
   private layoutKey = ''
   private t = 0
   private shake = 0
+  private punch = 0
+  /** one light is kept free for muzzle flashes and explosions */
+  private flash = new THREE.PointLight(0xffa050, 0, 6, 1.5)
   private slow = 0
   private lastFrame = 0
   private aiming = 0
@@ -135,13 +145,14 @@ export class View {
     prepareGrain(this.renderer)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(this.sun.shadow.camera, { left: -11.5, right: 11.5, top: 11, bottom: -11, near: 1, far: 45 })
+    Object.assign(this.sun.shadow.camera, { left: -13, right: 13.5, top: 13, bottom: -11, near: 1, far: 48 })
     this.sun.shadow.bias = -0.0006
     this.sun.shadow.normalBias = 0.025
     this.sun.shadow.radius = 3
     this.scene.add(this.sun, this.hemi)
     // a fixed pool: adding lights later would rebuild every shader
-    for (let i = 0; i < 9; i++) {
+    this.scene.add(this.flash)
+    for (let i = 0; i < 8; i++) {
       const lamp = new THREE.PointLight(0xffffff, 0, 4.5, 1.6)
       this.lamps.push(lamp)
       this.scene.add(lamp)
@@ -252,6 +263,13 @@ export class View {
           minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y)
         }
       }
+    }
+    // the citadel belongs in the picture too
+    const cx0 = g.core % g.w + 0.5 - g.w / 2 + CITADEL.x, cz0 = Math.floor(g.core / g.w) + 0.5 - g.h / 2 + CITADEL.z
+    for (const [dx, dz, y] of [[-CITADEL.r, 0, 0], [CITADEL.r, 0, 0], [0, CITADEL.r, -0.6], [0, 0, CITADEL.h]]) {
+      const v = new THREE.Vector3(cx0 + dx, y, cz0 + dz).applyMatrix4(inverse)
+      minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x)
+      minY = Math.min(minY, v.y); maxY = Math.max(maxY, v.y)
     }
     const usable = Math.max(200, h - this.insets.top - this.insets.bottom)
     const unit = Math.max((maxX - minX) / ((w - this.insets.left) * 0.95), (maxY - minY) / usable) // world units per pixel
@@ -374,10 +392,12 @@ export class View {
   handle(events: GameEvent[]) {
     const g = this.game
     for (const ev of events) {
-      if (ev.type === 'build' || ev.type === 'upgrade') {
+      if (ev.type === 'upgrade') {
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
-        this.fx.burst(p.x, 0.2, p.z, { count: 26, color: ev.type === 'build' ? 0xd9cbb8 : 0xffd166, speed: 1.6, up: 1.8, life: 0.7 })
-        this.fx.ring(p.x, 0.06, p.z, 0.85, ev.type === 'build' ? 0xffffff : 0xffd166)
+        this.fx.burst(p.x, 0.3, p.z, { count: 46, color: 0xffd166, speed: 0.9, up: 4.2, life: 1, gravity: 1.2, size: 0.15 })
+        this.fx.ring(p.x, 0.08, p.z, 1, 0xffd166, 0.5, 0.9)
+        this.light(p.x, 1.4, p.z, 0xffc860, 16)
+        gust(p.x, p.z, 0.55)
       } else if (ev.type === 'sell') {
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
         this.fx.burst(p.x, 0.3, p.z, { count: 20, color: 0xffc65c, speed: 1.2, up: 2.4, life: 0.8 })
@@ -387,7 +407,10 @@ export class View {
           view.recoil = 1
           if (ev.tower.kind === 'mortar') {
             const p = view.root.position
-            this.fx.burst(p.x, view.tip, p.z, { count: 10, color: 0xffa040, speed: 1, life: 0.35 })
+            const y = view.tip * TOWER_SIZE
+            this.fx.burst(p.x, y, p.z, { count: 14, color: 0xffa040, speed: 1.6, life: 0.3 })
+            this.fx.smoke(p.x, y, p.z, { count: 4, color: 0xb8b0aa, size: 0.5, life: 0.9, out: 0.5, up: 0.7 })
+            this.light(p.x, y, p.z, 0xffa050, 12)
           }
         }
       } else if (ev.type === 'arc') {
@@ -401,32 +424,62 @@ export class View {
         this.fx.burst(p.x, 0.5, p.z, { count: 8, color: 0x9ffaff, speed: s.range * 1.2, up: 0.2, life: 0.7, gravity: 0.2, size: 0.1 })
       } else if (ev.type === 'explode') {
         const p = this.at(ev.x, ev.y)
-        this.fx.burst(p.x, 0.2, p.z, { count: 34, color: 0xff8a2a, speed: 2.6, up: 2.6, life: 0.6, size: 0.2 })
-        this.fx.burst(p.x, 0.2, p.z, { count: 12, color: 0x8c7a99, speed: 1, up: 1.4, life: 1, size: 0.24, gravity: 0.8 })
-        this.fx.ring(p.x, 0.08, p.z, ev.radius, 0xffc078)
-        this.shake = Math.max(this.shake, 0.06)
+        this.fx.burst(p.x, 0.2, p.z, { count: 44, color: 0xff8a2a, speed: 3.4, up: 3.4, life: 0.6, size: 0.2 })
+        this.fx.burst(p.x, 0.25, p.z, { count: 1, color: 0xfff0c0, speed: 0, up: 0, life: 0.16, size: 2.2, gravity: 0, spread: 0 })
+        this.fx.smoke(p.x, 0.25, p.z, { count: 9, color: 0x6f625a, size: 0.85, life: 1.3, out: 1.7, up: 0.9 })
+        this.fx.shatter(p.x, 0.15, p.z, { count: 9, color: 0x6a5038, size: 0.055, speed: 2.4 })
+        this.fx.ring(p.x, 0.08, p.z, ev.radius * 1.15, 0xffc078, 0.4)
+        this.light(p.x, 0.9, p.z, 0xff9040, 34)
+        gust(p.x, p.z, 1.1)
+        this.shake = Math.max(this.shake, 0.09)
       } else if (ev.type === 'hit') {
         const p = this.at(ev.x, ev.y)
         this.fx.burst(p.x, ev.flies ? 0.95 : 0.4, p.z, { count: 5, color: 0x8ffff0, speed: 1.2, life: 0.25, size: 0.1 })
       } else if (ev.type === 'death') {
         const p = this.at(ev.enemy.x, ev.enemy.y)
         const boss = !!ENEMIES[ev.enemy.kind].boss
-        this.fx.burst(p.x, 0.45, p.z, { count: boss ? 160 : 18, color: 0xff4d94, speed: boss ? 4 : 1.8, up: boss ? 4 : 1.8, life: boss ? 1.3 : 0.6, size: boss ? 0.26 : 0.15 })
-        this.fx.burst(p.x, 0.45, p.z, { count: boss ? 40 : 3, color: 0xffd166, speed: 0.8, up: 2.6, life: 0.8, size: 0.13, gravity: 5 })
-        if (boss) { this.fx.ring(p.x, 0.1, p.z, 3, 0xffb0d0, 0.8, 0.9); this.shake = 0.35 }
+        const small = ev.enemy.kind === 'mote' || ev.enemy.kind === 'skitter'
+        const y = ENEMIES[ev.enemy.kind].flies ? 1.2 : 0.4
+        this.fx.shatter(p.x, y, p.z, { count: boss ? 60 : small ? 6 : 11, color: BODY[ev.enemy.kind], size: boss ? 0.17 : small ? 0.055 : 0.085, speed: boss ? 4.2 : 2 })
+        this.fx.burst(p.x, y, p.z, { count: 1, color: 0xffb0d8, speed: 0, up: 0, life: 0.13, size: boss ? 5 : 1.15, gravity: 0, spread: 0 })
+        this.fx.burst(p.x, y, p.z, { count: boss ? 160 : 16, color: 0xff4d94, speed: boss ? 5 : 2.2, up: boss ? 5 : 2, life: boss ? 1.4 : 0.55, size: boss ? 0.26 : 0.15 })
+        this.fx.smoke(p.x, y, p.z, { count: boss ? 26 : 3, color: 0x4a3560, size: boss ? 1.7 : 0.5, life: boss ? 2 : 0.7, out: boss ? 2.6 : 0.6 })
+        gust(p.x, p.z, boss ? 2.4 : 0.35)
+        if (boss) {
+          this.fx.ring(p.x, 0.1, p.z, 4, 0xffb0d0, 0.9, 0.9)
+          this.light(p.x, 1.5, p.z, 0xff6ab0, 90)
+          this.shake = 0.4
+          this.punch = 1
+        }
       } else if (ev.type === 'spawn') {
         const p = this.at(ev.enemy.x, ev.enemy.y)
         this.fx.burst(p.x, 0.6, p.z, { count: 8, color: 0xff3d7f, speed: 1, up: 0.8, life: 0.5 })
       } else if (ev.type === 'leak') {
         const p = this.cellPos(g.core)
-        this.fx.burst(p.x, 1.5, p.z, { count: 50, color: 0xff2d55, speed: 3, up: 2, life: 0.8, size: 0.2 })
+        this.fx.burst(p.x, BEACON_TIP, p.z, { count: 50, color: 0xff2d55, speed: 3, up: 2, life: 0.8, size: 0.2 })
         this.fx.ring(p.x, 0.5, p.z, 1.8, 0xff2d55, 0.5, 0.9)
-        this.shake = Math.max(this.shake, 0.18)
+        this.light(p.x, 2, p.z, 0xff2d55, 40)
+        gust(p.x, p.z, 1)
+        this.shake = Math.max(this.shake, 0.2)
+      } else if (ev.type === 'waveEnd') {
+        // the beacon breathes out: a wave of air runs across the whole island
+        const p = this.cellPos(g.core)
+        gust(p.x, p.z, 1.9)
+        this.fx.ring(p.x, 0.12, p.z, 5, 0x9ff5ff, 0.9, 0.5)
+        this.fx.burst(p.x, BEACON_TIP, p.z, { count: 60, color: 0x9ff5ff, speed: 3, up: 2.5, life: 1.2, size: 0.16, gravity: 1 })
+        this.light(p.x, BEACON_TIP, p.z, 0x8fe8ff, 40)
       } else if (ev.type === 'won') {
         const p = this.cellPos(g.core)
-        for (const color of [0x7c4dff, 0x31e6d0, 0xffd166]) this.fx.burst(p.x, 1.8, p.z, { count: 90, color, speed: 5, up: 6, life: 2, size: 0.22, gravity: 4 })
+        for (const color of [0x7c4dff, 0x31e6d0, 0xffd166]) this.fx.burst(p.x, BEACON_TIP, p.z, { count: 90, color, speed: 5, up: 6, life: 2, size: 0.22, gravity: 4 })
       }
     }
+  }
+
+  private light(x: number, y: number, z: number, color: number, power: number) {
+    if (this.flash.intensity > power) return
+    this.flash.position.set(x, y, z)
+    this.flash.color.setHex(color)
+    this.flash.intensity = power
   }
 
   private syncTowers(dt: number) {
@@ -440,16 +493,28 @@ export class View {
       if (!v || v.level !== t.level) {
         const fresh = !v
         if (v) this.world.remove(v.root)
-        v = { ...towerModel(t.kind, t.level, t.c + t.r * 3), level: t.level, recoil: 0 }
+        v = { ...towerModel(t.kind, t.level, t.c + t.r * 3), level: t.level, recoil: 0, age: fresh ? 0 : 0.2, dropped: !fresh }
         v.root.position.copy(this.at(t.c + 0.5, t.r + 0.5))
         v.root.userData.cell = { c: t.c, r: t.r }
-        v.root.scale.setScalar(fresh ? 0.1 : 0.8)
         this.towers.set(t.id, v)
         this.world.add(v.root)
       }
       const size = t.kind === 'wall' ? 1 : TOWER_SIZE
-      const s = v.root.scale.x
-      if (s !== size) v.root.scale.setScalar(Math.abs(size - s) < 0.01 ? size : s + (size - s) * Math.min(1, dt * 12))
+      v.age += dt
+      // new buildings drop out of the sky, land hard and settle like a spring
+      const fall = Math.max(0, 1 - (v.age / 0.17) ** 2)
+      v.root.position.y = fall * 1.7
+      if (!v.dropped && fall === 0) {
+        v.dropped = true
+        const p = v.root.position
+        this.fx.smoke(p.x, 0.1, p.z, { count: 13, color: 0xb9a78c, size: 0.6, life: 0.9, out: 2.3, up: 0.35 })
+        this.fx.shatter(p.x, 0.1, p.z, { count: 7, color: 0x7a6248, size: 0.045, speed: 1.7 })
+        this.fx.ring(p.x, 0.06, p.z, 0.95, 0xfff2d8, 0.3, 0.6)
+        gust(p.x, p.z, 0.9)
+        this.shake = Math.max(this.shake, 0.05)
+      }
+      const settle = v.age < 1.2 && v.dropped ? Math.exp(-(v.age - 0.17) * 7) * Math.cos((v.age - 0.17) * 26) * 0.24 : 0
+      v.root.scale.set(size * (1 + settle * 0.7), size * (1 - settle), size * (1 + settle * 0.7))
       this.aim(v, t, dt)
     }
     for (const [id, v] of this.towers) {
@@ -541,12 +606,15 @@ export class View {
         o = s.kind === 'mortar'
           ? mesh(ico, mat(0x2b2440, 0xff7a1f, 1.6), 0, 0, 0, 0.13)
           : mesh(box, mat(0xd8fff8, 0x31e6d0, 2.6), 0, 0, 0, 0.36, 0.045, 0.045, false)
+        const from = this.game.at[Math.floor(s.y0) * this.game.w + Math.floor(s.x0)]
+        o.userData.from = (from && this.towers.get(from.id)?.tip || 0.8) * TOWER_SIZE
         this.shots.set(s.id, o)
         this.world.add(o)
       }
       const p = Math.min(1, s.t / s.dur)
       const x = s.x0 + (s.x1 - s.x0) * p, y = s.y0 + (s.y1 - s.y0) * p
-      const height = s.kind === 'mortar' ? 1 - p * 0.9 + Math.sin(p * Math.PI) * 2.2 : 1 - p * 0.55
+      const from = o.userData.from as number
+      const height = s.kind === 'mortar' ? from * (1 - p) + 0.1 + Math.sin(p * Math.PI) * 1.9 : from + (0.4 - from) * p
       o.position.copy(this.at(x, y, height))
       o.rotation.y = -Math.atan2(s.y1 - s.y0, s.x1 - s.x0)
       if (s.kind === 'mortar' && Math.random() < 0.7) {
@@ -569,8 +637,8 @@ export class View {
       l.color.setHex(color)
       l.intensity = power * (0.92 + Math.sin(this.t * 9 + n * 2.3) * 0.08)
     }
-    set(this.beacon.root.position, 2.2, 0x9f7bff, 14)
-    for (const r of this.rifts) set(r.root.position, 1, 0xff3d7f, 6)
+    set(this.beacon.root.position, BEACON_TIP + 0.5, 0x9f7bff, 16)
+    for (const r of this.rifts) set(r.root.position, 1.2, 0xff3d7f, 8)
     const glowing = [...this.game.towers].filter(t => t.kind !== 'wall').sort((a, b) => b.level - a.level)
     for (const t of glowing) {
       const v = this.towers.get(t.id)
@@ -610,12 +678,11 @@ export class View {
     this.tilt.uniforms.seed.value = (this.t * 60) % 97
 
     this.beacon.crystal.rotation.y += dt * 0.9
-    this.beacon.crystal.position.y = 1.75 + Math.sin(this.t * 1.8) * 0.08
+    this.beacon.crystal.position.y = BEACON_TIP + Math.sin(this.t * 1.8) * 0.08
     this.beacon.rings[0].rotation.set(Math.PI / 2 + Math.sin(this.t) * 0.35, this.t * 0.7, 0)
     this.beacon.rings[1].rotation.set(Math.PI / 2 - Math.cos(this.t * 0.8) * 0.3, -this.t * 0.5, 0)
-    for (const r of this.rifts) r.rings.forEach((ring, i) => { ring.rotation.x += dt * (i % 2 ? -2.2 : 1.6) })
     for (const r of this.rifts) {
-      if (Math.random() < dt * 14) this.fx.burst(r.root.position.x, 0.62, r.root.position.z, { count: 1, color: 0xff5c95, speed: 0.5, up: 0.7, life: 0.9, gravity: -0.3, spread: 0.7 })
+      if (Math.random() < dt * 14) this.fx.burst(r.root.position.x, 1, r.root.position.z, { count: 1, color: 0xff5c95, speed: 0.5, up: 0.7, life: 1.1, gravity: -0.3, spread: 1.1 })
     }
     if (Math.random() < dt * 10) {
       this.fx.burst((Math.random() - 0.5) * g.w, Math.random() * 2, (Math.random() - 0.5) * g.h, { count: 1, color: PALETTES[g.island.biome].mote, speed: 0.25, up: 0.3, life: 3, gravity: -0.02, size: 0.08 })
@@ -625,6 +692,9 @@ export class View {
     this.drawChevrons(this.previewMesh, this.preview)
     ;(this.routeMesh.material as THREE.MeshBasicMaterial).opacity = this.preview.length ? 0.3 : g.phase === 'build' ? 0.9 : 0.4
 
+    moveAir(dt)
+    this.flash.intensity *= Math.exp(-dt * 11)
+    if (this.flash.intensity < 0.05) this.flash.intensity = 0
     this.lights()
     this.fx.update(dt)
     this.shake = Math.max(0, this.shake - dt * 0.7)
@@ -633,6 +703,9 @@ export class View {
       this.camera.position.x += (Math.random() - 0.5) * this.shake
       this.camera.position.y += (Math.random() - 0.5) * this.shake
     }
+    this.punch = Math.max(0, this.punch - dt * 1.6)
+    const zoom = 1 + this.punch * this.punch * 0.045
+    if (this.camera.zoom !== zoom) { this.camera.zoom = zoom; this.camera.updateProjectionMatrix() }
     this.composer.render(dt)
   }
 }

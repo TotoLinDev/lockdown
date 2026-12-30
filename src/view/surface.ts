@@ -4,6 +4,29 @@ import { grainMap } from './textures'
 
 export const clock = { value: 0 }
 
+/** Shock waves running over the ground: x, z, age in seconds, strength. */
+export const gusts = { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 9, 0)) }
+let nextGust = 0
+export function gust(x: number, z: number, strength: number) {
+  gusts.value[nextGust].set(x, z, 0, strength)
+  nextGust = (nextGust + 1) % gusts.value.length
+}
+export function moveAir(dt: number) { for (const g of gusts.value) g.z += dt }
+
+/** Push of all shock waves at a spot, away from their centres. */
+export const GUST = `
+  uniform vec4 gusts[5];
+  vec2 gustAt(vec2 at) {
+    vec2 push = vec2(0.0);
+    for (int k = 0; k < 5; k++) {
+      vec2 d = at - gusts[k].xy;
+      float far = length(d), front = gusts[k].z * (3.2 + gusts[k].w * 2.4);
+      float hit = exp(-pow((far - front) * 1.9, 2.0)) * gusts[k].w * exp(-gusts[k].z * 1.5);
+      push += d / max(far, 0.05) * hit;
+    }
+    return push;
+  }`
+
 /** Shared shader helpers. `grain` is the texture from textures.ts. */
 export const SURFACE = `
   uniform sampler2D grain;

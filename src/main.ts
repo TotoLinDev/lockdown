@@ -6,8 +6,9 @@ import {
 } from './engine/game'
 import { command } from './engine/commander'
 import { View, type Cell } from './view/view'
-import { isMuted, playEvent, toggleMute, unlockAudio } from './audio'
+import { breathe, coinSound, isMuted, playEvent, toggleMute, unlockAudio } from './audio'
 import { loadRanks, readFlag, saveRanks, writeFlag, type RankEntry } from './storage'
+import { feel } from './haptics'
 import { STEPS, type Act, type Target } from './tutorial'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -37,6 +38,9 @@ let speed = 1
 let paused = false
 let auto = false
 let aiUsed = false
+/** seconds of slow motion left after a boss falls */
+let slowmo = 0
+let shownGold = 0
 let acc = 0
 let lastFrame = 0
 let thinkT = 0
@@ -63,6 +67,14 @@ function load(islandIndex: number) {
   endDelay = -1
 }
 
+/** Leaves room for whatever covers the picture on this screen and in this mode. */
+function fitView() {
+  const wide = innerWidth > innerHeight * 1.3
+  if (mode === 'menu') view.setInsets(20, 20, wide ? innerWidth * 0.3 : 0)
+  else if (innerHeight <= 520) view.setInsets(42, 58)
+  else view.setInsets(innerWidth > 1100 ? 100 : 80, innerWidth > 1100 ? 108 : 230)
+}
+
 function showMenu() {
   mode = 'menu'
   lesson = -1
@@ -75,7 +87,7 @@ function showMenu() {
   $('hud').hidden = true
   $('end').hidden = true
   $('toast').hidden = true
-  view.setInsets(20, 20, innerWidth > 900 ? innerWidth * 0.3 : 0)
+  fitView()
   load(islandChoice)
   // the attract battle starts at once
   game.timer = 4
@@ -87,6 +99,7 @@ function startGame(islandIndex: number, teach = false) {
   mode = 'play'
   auto = false
   aiUsed = false
+  slowmo = 0
   paused = false
   speed = 1
   idle = 0
@@ -96,7 +109,7 @@ function startGame(islandIndex: number, teach = false) {
   $('menu').hidden = true
   $('end').hidden = true
   $('hud').hidden = false
-  view.setInsets(innerWidth > 1100 ? 100 : 80, innerWidth > 1100 ? 108 : 230)
+  fitView()
   load(islandIndex)
   syncButtons()
   if (teach) {
@@ -162,8 +175,8 @@ function targetBox(t: Target): { x: number; y: number; w: number; h: number; rou
   const px = view.cellPixels
   const tall = typeof t === 'string' || t.tall
   const cell = typeof t === 'object' ? t.cell : (i => ({ c: i % game.w, r: Math.floor(i / game.w) }))(t === 'rift' ? game.spawns[0] : game.core)
-  const p = view.project(cell.c + 0.5, cell.r + 0.5, tall ? (t === 'beacon' ? 1 : 0.6) : 0)
-  const w = px * (t === 'beacon' ? 2.7 : tall ? 2.1 : 1.7), h = tall ? w * 1.15 : w * 0.85
+  const p = view.project(cell.c + 0.5, cell.r + 0.5, tall ? (t === 'beacon' ? 1.7 : t === 'rift' ? 1.05 : 0.8) : 0)
+  const w = px * (t === 'beacon' ? 2.7 : tall ? 2.1 : 1.7), h = t === 'beacon' ? w * 1.35 : tall ? w * 1.2 : w * 0.85
   return { x: p.x - w / 2, y: p.y - h / 2, w, h, round: true }
 }
 
@@ -284,15 +297,51 @@ function float(x: number, y: number, height: number, text: string, bad = false) 
   $('floats').appendChild(el)
 }
 
+/** Coins jump out and fly to the purse, which grows as they land. */
+function coins(x: number, y: number, count: number) {
+  const layer = $('floats')
+  const from = view.project(x, y, 0.6), purse = document.querySelector('.gold svg')!.getBoundingClientRect()
+  const tx = purse.left + purse.width / 2, ty = purse.top + purse.height / 2
+  for (let k = 0; k < count && layer.childElementCount < 70; k++) {
+    const el = document.createElement('i')
+    el.className = 'coin'
+    layer.appendChild(el)
+    const a = Math.random() * Math.PI * 2, out = 16 + Math.random() * 26
+    const hx = from.x + Math.cos(a) * out, hy = from.y - 24 + Math.sin(a) * out * 0.6
+    const put = (px: number, py: number, s: number) => `translate(${px}px,${py}px) scale(${s})`
+    const flight = el.animate([
+      { transform: put(from.x, from.y, 0.3), easing: 'cubic-bezier(.2,.9,.4,1)' },
+      { transform: put(hx, hy, 1.15), offset: 0.3, easing: 'cubic-bezier(.6,0,.85,.4)' },
+      { transform: put(tx, ty, 0.75) },
+    ], { duration: 620 + Math.random() * 160 + k * 35 })
+    flight.onfinish = () => {
+      el.remove()
+      if (mode !== 'play') return
+      coinSound()
+      document.querySelector('.gold')!.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 170, easing: 'ease-out' })
+    }
+    flight.oncancel = () => el.remove()
+  }
+}
+
+/** Where on the screen something happens, -1 left to 1 right, for stereo. */
+function side(ev: GameEvent): number {
+  const at = 'enemy' in ev ? ev.enemy.x : 'tower' in ev ? ev.tower.c : 'x' in ev ? ev.x : game.w / 2
+  return Math.max(-1, Math.min(1, at / game.w * 2 - 1))
+}
+
 function react(events: GameEvent[]) {
   view.handle(events)
   if (mode === 'menu') return
   for (const ev of events) {
-    playEvent(ev)
-    if (ev.type === 'death') float(ev.enemy.x, ev.enemy.y, 0.9, `+${ev.bounty}`)
-    else if (ev.type === 'sell') float(ev.tower.c + 0.5, ev.tower.r + 0.5, 1, `+${ev.refund}`)
+    playEvent(ev, side(ev))
+    feel(ev)
+    if (ev.type === 'death') {
+      coins(ev.enemy.x, ev.enemy.y, ENEMIES[ev.enemy.kind].boss ? 14 : 1 + Math.round(ev.bounty / 8))
+      if (ENEMIES[ev.enemy.kind].boss) { slowmo = 0.9; float(ev.enemy.x, ev.enemy.y, 0.9, `+${ev.bounty}`) }
+    } else if (ev.type === 'sell') coins(ev.tower.c + 0.5, ev.tower.r + 0.5, 5)
     else if (ev.type === 'leak') {
-      float(game.core % game.w + 0.5, Math.floor(game.core / game.w) + 0.5, 2.4, `-${ENEMIES[ev.enemy.kind].leak}`, true)
+      float(game.core % game.w + 0.5, Math.floor(game.core / game.w) + 0.5, 3.3, `-${ENEMIES[ev.enemy.kind].leak}`, true)
       const flash = $('flash')
       flash.classList.remove('hit')
       void flash.offsetWidth
@@ -342,7 +391,10 @@ function syncButtons() {
 let incomingKey = ''
 function updateHud() {
   $('lives').textContent = String(game.lives)
-  $('gold').textContent = String(game.gold)
+  // the purse counts up and down instead of jumping
+  const gap = game.gold - shownGold
+  shownGold = Math.abs(gap) < 1 ? game.gold : shownGold + Math.sign(gap) * Math.max(1, Math.abs(gap) * 0.16)
+  $('gold').textContent = String(Math.round(shownGold))
   const building = game.phase === 'build'
   const shown = building ? game.wave + 1 : game.wave
   $('wavenum').textContent = `Wave ${Math.min(shown, WAVES.length)}/${WAVES.length}`
@@ -532,14 +584,16 @@ function bind() {
     else if (key === ' ') { e.preventDefault(); if (!e.repeat) doCall() }
     else if (key === 'tab') { e.preventDefault(); cycleSpeed() }
   })
-  addEventListener('resize', () => view.resize())
+  addEventListener('resize', fitView)
 }
 
 /* ---------- loop ---------- */
 
 function tick(dt: number, draw = true) {
+  slowmo = Math.max(0, slowmo - dt)
+  breathe(mode === 'menu' ? ISLANDS[islandChoice].biome : game.island.biome)
   if (!paused && (lesson < 0 || STEPS[lesson].live && game.phase === 'wave')) {
-    acc += dt * speed
+    acc += dt * speed * (slowmo > 0 ? 0.3 : 1)
     while (acc >= DT) {
       acc -= DT
       if (auto && mode !== 'end') {
@@ -583,7 +637,7 @@ function tick(dt: number, draw = true) {
   } else if (aiming && kind && kind !== 'wall' && !onTower && game.tiles[aiming.r * game.w + aiming.c] === 1) {
     view.showRange(aiming.c + 0.5, aiming.r + 0.5, TOWERS[kind].levels[0].range)
   } else view.hideRange()
-  view.render(dt)
+  view.render(dt * (slowmo > 0 ? 0.45 : 1))
 }
 
 function frame(now: number) {

@@ -1,7 +1,10 @@
-/** Particles, lightning and shock rings. */
+/** Particles, smoke, rubble, lightning and shock rings. */
 import * as THREE from 'three'
+import { grainMap } from './textures'
 
 const MAX = 2600
+const PUFFS = 220
+const CHUNKS = 260
 
 interface P {
   x: number; y: number; z: number
@@ -20,6 +23,9 @@ export interface Burst {
   spread?: number
 }
 
+interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number }
+interface Chunk extends Puff { rx: number; ry: number; spin: number }
+
 export class Fx {
   readonly root = new THREE.Group()
   private parts: P[] = []
@@ -31,6 +37,24 @@ export class Fx {
   private uniforms = { scale: { value: 60 } }
   private transient: { o: THREE.Mesh | THREE.Group; life: number; max: number; grow: number }[] = []
   private color = new THREE.Color()
+
+  // smoke drifts and thickens; it hides what is behind it, unlike the sparks
+  private puffs: Puff[] = Array.from({ length: PUFFS }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0 }))
+  private puffHead = 0
+  private puffPos = new Float32Array(PUFFS * 3)
+  private puffLook = new Float32Array(PUFFS * 2)
+  private puffCol = new Float32Array(PUFFS * 3)
+  private puffGeo = new THREE.BufferGeometry()
+
+  // rubble falls, bounces and comes to rest
+  private chunks: Chunk[] = Array.from({ length: CHUNKS }, () => ({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, rx: 0, ry: 0, spin: 0 }))
+  private chunkHead = 0
+  private rubble = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true }), CHUNKS)
+  private m = new THREE.Matrix4()
+  private q = new THREE.Quaternion()
+  private e = new THREE.Euler()
+  private v = new THREE.Vector3()
+  private s = new THREE.Vector3()
 
   constructor() {
     for (let i = 0; i < MAX; i++) this.parts.push({ x: 0, y: -99, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, size: 0, gravity: 0 })
@@ -58,10 +82,45 @@ export class Fx {
         }`,
     }))
     points.frustumCulled = false
+    points.renderOrder = 6
     this.root.add(points)
+
+    this.puffGeo.setAttribute('position', new THREE.BufferAttribute(this.puffPos, 3))
+    this.puffGeo.setAttribute('look', new THREE.BufferAttribute(this.puffLook, 2))
+    this.puffGeo.setAttribute('color', new THREE.BufferAttribute(this.puffCol, 3))
+    const smoke = new THREE.Points(this.puffGeo, new THREE.ShaderMaterial({
+      uniforms: { ...this.uniforms, grain: grainMap },
+      transparent: true, depthWrite: false,
+      vertexShader: `
+        attribute vec2 look; attribute vec3 color; uniform float scale; varying vec4 vC; varying float vSeed;
+        void main() {
+          vC = vec4(color, look.y); vSeed = position.x + position.z;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = look.x * scale;
+        }`,
+      fragmentShader: `
+        varying vec4 vC; varying float vSeed; uniform sampler2D grain;
+        void main() {
+          vec2 p = gl_PointCoord - 0.5;
+          float n = texture2D(grain, gl_PointCoord * 0.35 + vSeed * 0.02).r;
+          float a = smoothstep(0.5, 0.12, length(p) + (n - 0.5) * 0.45);
+          gl_FragColor = vec4(vC.rgb * (0.75 + 0.6 * (0.5 - gl_PointCoord.y) + (n - 0.5) * 0.5), a * vC.a);
+        }`,
+    }))
+    smoke.frustumCulled = false
+    smoke.renderOrder = 5
+    this.rubble.frustumCulled = false
+    this.rubble.castShadow = true
+    this.m.makeScale(0, 0, 0)
+    for (let i = 0; i < CHUNKS; i++) {
+      this.rubble.setMatrixAt(i, this.m)
+      this.rubble.setColorAt(i, this.color)
+    }
+    this.root.add(smoke, this.rubble)
   }
 
   dispose() {
+    this.rubble.dispose()
     this.root.traverse(o => {
       if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
         o.geometry.dispose()
@@ -95,11 +154,47 @@ export class Fx {
     }
   }
 
+  smoke(x: number, y: number, z: number, b: { count: number; color: number; size: number; life: number; out?: number; up?: number }) {
+    this.color.setHex(b.color)
+    for (let k = 0; k < b.count; k++) {
+      const i = this.puffHead
+      this.puffHead = (this.puffHead + 1) % PUFFS
+      const p = this.puffs[i], a = (k + Math.random()) / b.count * Math.PI * 2, out = (b.out ?? 1) * (0.6 + Math.random() * 0.5)
+      Object.assign(p, { x: x + Math.cos(a) * 0.12, y, z: z + Math.sin(a) * 0.12, vx: Math.cos(a) * out, vz: Math.sin(a) * out, vy: (b.up ?? 0.4) * (0.5 + Math.random()), size: b.size * (0.7 + Math.random() * 0.6) })
+      p.life = p.max = b.life * (0.7 + Math.random() * 0.5)
+      const shade = 0.8 + Math.random() * 0.35
+      this.puffCol.set([this.color.r * shade, this.color.g * shade, this.color.b * shade], i * 3)
+    }
+  }
+
+  /** Something breaks into pieces that scatter, bounce and settle. */
+  shatter(x: number, y: number, z: number, b: { count: number; color: number; size: number; speed: number }) {
+    for (let k = 0; k < b.count; k++) {
+      const i = this.chunkHead
+      this.chunkHead = (this.chunkHead + 1) % CHUNKS
+      const a = Math.random() * Math.PI * 2, out = b.speed * (0.3 + Math.random() * 0.8)
+      const c = this.chunks[i]
+      Object.assign(c, {
+        x: x + Math.cos(a) * 0.08, y: y + (Math.random() - 0.5) * 0.2, z: z + Math.sin(a) * 0.08,
+        vx: Math.cos(a) * out, vz: Math.sin(a) * out, vy: b.speed * (0.8 + Math.random() * 1.3),
+        size: b.size * (0.45 + Math.random() * 0.75), rx: Math.random() * 6, ry: Math.random() * 6, spin: (Math.random() - 0.5) * 26,
+      })
+      c.life = c.max = 1.1 + Math.random() * 0.7
+      this.rubble.setColorAt(i, this.color.setHex(b.color).multiplyScalar(0.7 + Math.random() * 0.8))
+    }
+    this.rubble.instanceColor!.needsUpdate = true
+  }
+
   ring(x: number, y: number, z: number, radius: number, color: number, life = 0.35, opacity = 0.7) {
-    const m = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.86, radius, 36),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }),
-    )
+    // bright at the front, trailing off inwards
+    const geo = new THREE.RingGeometry(radius * 0.62, radius, 48, 6), at = geo.attributes.position
+    const glow = new Float32Array(at.count * 3)
+    for (let i = 0; i < at.count; i++) {
+      const k = Math.max(0, (Math.hypot(at.getX(i), at.getY(i)) / radius - 0.62) / 0.38)
+      glow.fill(k > 0.9 ? 0 : k ** 2.6 * 1.5, i * 3, i * 3 + 3)
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(glow, 3))
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }))
     m.rotation.x = -Math.PI / 2
     m.position.set(x, y, z)
     m.userData.opacity = opacity
@@ -150,6 +245,39 @@ export class Fx {
       this.pos[i * 3 + 2] = p.z
       this.size[i] = p.size * Math.max(0, p.life / p.max)
     }
+    for (let i = 0; i < PUFFS; i++) {
+      const p = this.puffs[i]
+      if (p.life <= 0) { this.puffLook[i * 2] = 0; continue }
+      p.life -= dt
+      const drag = Math.exp(-dt * 3.2)
+      p.vx *= drag; p.vz *= drag; p.vy *= Math.exp(-dt * 1.2)
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt
+      const age = 1 - Math.max(0, p.life) / p.max
+      this.puffPos.set([p.x, p.y, p.z], i * 3)
+      this.puffLook[i * 2] = p.size * (0.5 + Math.sqrt(age) * 1.1)
+      this.puffLook[i * 2 + 1] = 0.6 * Math.min(1, age * 12) * (1 - age) ** 1.4
+    }
+    for (const name of ['position', 'color', 'look']) this.puffGeo.getAttribute(name).needsUpdate = true
+    let moving = false
+    for (let i = 0; i < CHUNKS; i++) {
+      const c = this.chunks[i]
+      if (c.life <= 0) continue
+      moving = true
+      c.life -= dt
+      c.vy -= 11 * dt
+      c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt
+      const floor = c.size * 0.55
+      if (c.y < floor && c.vy < 0) {
+        c.y = floor
+        c.vy = c.vy < -0.9 ? -c.vy * 0.42 : 0
+        c.vx *= 0.6; c.vz *= 0.6; c.spin *= 0.5
+      }
+      c.rx += c.spin * dt; c.ry += c.spin * 0.7 * dt
+      const s = c.size * Math.min(1, Math.max(0, c.life) * 4)
+      this.m.compose(this.v.set(c.x, c.y, c.z), this.q.setFromEuler(this.e.set(c.rx, c.ry, 0)), this.s.set(s, s * 0.8, s * 1.15))
+      this.rubble.setMatrixAt(i, this.m)
+    }
+    if (moving) this.rubble.instanceMatrix.needsUpdate = true
     for (const name of ['position', 'color', 'size']) this.geo.getAttribute(name).needsUpdate = true
     this.transient = this.transient.filter(t => {
       t.life -= dt

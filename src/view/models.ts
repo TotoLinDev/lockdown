@@ -1,15 +1,27 @@
 /** Every model in the game is built here from primitives. No asset files. */
 import * as THREE from 'three'
 import type { EnemyKind, TowerKind } from '../engine/data'
+import { BEACON_TIP, beaconTower, Mason, type Look } from './buildings'
 import { box, cone, cyl, dodeca, ico, mat, mesh, octa, shared, torus } from './kit'
 import { masonryRing, masonryWall, rockMaterial } from './scenery'
+import { clock } from './surface'
+import { grainMap } from './textures'
 
 const STONE = 0xa39a8c
-const STONE_DARK = 0x5f5a54
 const GOLD = 0xffc65c
 const timber = () => mat(0x7d5a40, 0, 1, 0.85, 'wood')
 const brass = () => mat(0xd9a648, 0, 1, 0.32, 'metal')
 const iron = () => mat(0x5a5c66, 0, 1, 0.42, 'metal')
+
+const LOOK: Look = { stone: 0xb0a48e, roof: 0x3f6470, cloth: 0x7a3fd0, moss: 0x55652c }
+type Built = ReturnType<Mason['geometries']>
+const built = new Map<string, Built>()
+/** Brickwork is laid once per design and reused. */
+function brickwork(key: string, lay: (m: Mason) => Mason): THREE.Mesh[] {
+  let parts = built.get(key)
+  if (!parts) built.set(key, parts = lay(new Mason()).geometries())
+  return Mason.meshes(parts, LOOK).map(m => { m.userData.shared = true; return m })
+}
 
 let masonry: THREE.MeshStandardMaterial | null = null
 /** fitted stone, shared by every building */
@@ -50,7 +62,7 @@ export function towerModel(kind: TowerKind, level: number, variant = 0): TowerMo
   plinth(root, level)
 
   if (kind === 'bolt') {
-    const h = 0.5 + level * 0.14
+    const h = 0.82 + level * 0.24
     for (const [x, z] of [[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]]) {
       const leg = mesh(box, timber(), x, 0.22 + h / 2, z, 0.075, h, 0.075)
       leg.rotation.set(z * 0.3, 0, -x * 0.3)
@@ -86,15 +98,14 @@ export function towerModel(kind: TowerKind, level: number, variant = 0): TowerMo
     turret.add(mesh(cone(0.045, 0.14, 5), mat(TEAL, TEAL, 1.6, 0.4, 'smooth'), 0.5, 0.195, 0).rotateZ(-Math.PI / 2))
     if (level === 2) for (const z of [-0.09, 0.09]) turret.add(mesh(box, brass(), 0.06, 0.18, z, 0.5, 0.05, 0.02))
     root.add(turret)
+    if (level) root.add(...brickwork(`pennant:${level}`, m => { for (const [x, z] of level > 1 ? [[-0.3, -0.3], [-0.3, 0.3]] : [[-0.3, -0.3]]) m.flag(x, 0.3 + h, z, 0.5, 0.62); return m }))
     tip = 0.55 + h
   } else if (kind === 'mortar') {
     const r = 0.3 + level * 0.035
-    const drum = stonework(shared(`drum:${level}`, () => masonryRing(r + 0.05, 2, 0.14, 0.03, STONE_DARK, 8)))
-    drum.position.y = 0.24
-    root.add(drum)
-    root.add(mesh(torus(r, 0.03, 8, 24), brass(), 0, 0.53, 0).rotateX(Math.PI / 2))
-    turret = new THREE.Group()
-    turret.position.y = 0.56
+    const high = 0.5 + level * 0.16
+    root.add(...brickwork(`bastion:${level}`, m => m.drum(0, 0.22, 0, r + 0.08, r + 0.03, high).crown(0, 0.22 + high, 0, r + 0.04, 0.075).windows(0, 0.22 + high * 0.45, 0, r + 0.05, 5, 0.3, 0.1)))
+        turret = new THREE.Group()
+    turret.position.y = 0.27 + high
     const barrel = new THREE.Group()
     barrel.rotation.z = -0.75
     barrel.add(mesh(cyl(0.14 + level * 0.025, 0.18 + level * 0.02, 0.52 + level * 0.08, 18), iron(), 0, 0.2, 0))
@@ -103,9 +114,9 @@ export function towerModel(kind: TowerKind, level: number, variant = 0): TowerMo
     for (const z of [-0.2, 0.2]) turret.add(mesh(box, timber(), 0, 0.06, z, 0.3, 0.2, 0.05))
     barrel.add(mesh(torus(0.17 + level * 0.022, 0.022, 6, 18), brass(), 0, 0.08, 0).rotateX(Math.PI / 2))
     root.add(turret)
-    tip = 1.0
+    tip = 0.7 + high
   } else if (kind === 'arc') {
-    const h = 0.72 + level * 0.17
+    const h = 1.02 + level * 0.28
     root.add(mesh(cyl(0.07, 0.2, h, 8), mat(0x4b4a58, 0, 1, 0.6), 0, 0.24 + h / 2, 0))
     for (let k = 0; k < 3; k++) {
       const a = k * Math.PI * 2 / 3
@@ -122,8 +133,9 @@ export function towerModel(kind: TowerKind, level: number, variant = 0): TowerMo
     spin.push(orb)
     tip = 0.42 + h
   } else {
-    const h = 0.62 + level * 0.16
-    root.add(mesh(octa, mat(0x9ff3ff, TEAL, 0.6, 0.12, 'smooth'), 0, 0.3 + h / 2, 0, 0.17 + level * 0.02, h / 1.6, 0.17 + level * 0.02))
+    const h = 0.92 + level * 0.24
+    root.add(...brickwork(`obelisk:${level}`, m => m.drum(0, 0.22, 0, 0.21, 0.12, h * 0.6)))
+    root.add(mesh(octa, mat(0x9ff3ff, TEAL, 0.6, 0.12, 'smooth'), 0, 0.24 + h * 0.78, 0, 0.16 + level * 0.025, h * 0.36, 0.16 + level * 0.025))
     for (let i = 0; i < 3 + level; i++) {
       const a = (i / (3 + level)) * Math.PI * 2
       const shard = mesh(octa, mat(0x9ff3ff, TEAL, 0.4, 0.12, 'smooth'), Math.cos(a) * 0.27, 0.36, Math.sin(a) * 0.27, 0.07, 0.17, 0.07)
@@ -287,38 +299,59 @@ export function animateEnemy(kind: EnemyKind, m: EnemyModel, t: number, seed: nu
 export function beaconModel(): { root: THREE.Group; crystal: THREE.Object3D; rings: THREE.Object3D[] } {
   const root = new THREE.Group()
   root.add(stonework(shared('beacon', () => masonryRing(0.86, 4, 0.13, 0.13, STONE, 21))))
-  const column = stonework(shared('column', () => masonryRing(0.3, 4, 0.125, 0.025, STONE_DARK, 33)))
-  column.position.y = 0.5
-  root.add(column)
+  root.add(...brickwork('beacon', beaconTower))
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 4
     root.add(mesh(cyl(0.05, 0.075, 0.7, 10), mat(STONE), Math.cos(a) * 0.6, 0.6, Math.sin(a) * 0.6))
     root.add(mesh(cyl(0.1, 0.05, 0.08, 10), iron(), Math.cos(a) * 0.6, 0.98, Math.sin(a) * 0.6))
     root.add(mesh(ico, mat(GOLD, 0xff8a2a, 4, 0.5, 'smooth'), Math.cos(a) * 0.6, 1.07, Math.sin(a) * 0.6, 0.07, 0.1, 0.07))
   }
-  const crystal = mesh(octa, mat(0xcfc0ff, VIOLET, 1.05, 0.06, 'smooth'), 0, 1.75, 0, 0.36, 0.62, 0.36)
+  const crystal = mesh(octa, mat(0xcfc0ff, VIOLET, 1.05, 0.06, 'smooth'), 0, BEACON_TIP, 0, 0.34, 0.6, 0.34)
   root.add(crystal)
   const rings = [0.62, 0.8].map((radius, i) => {
-    const ring = mesh(torus(radius, 0.018, 8, 64), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.3, 0.3, 'smooth'), 0, 1.75, 0)
+    const ring = mesh(torus(radius, 0.018, 8, 64), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.3, 0.3, 'smooth'), 0, BEACON_TIP, 0)
     root.add(ring)
     return ring
   })
   return { root, crystal, rings }
 }
 
+/** The gate they come through: two leaning horns of black rock around a turning wound of light. */
 export function riftModel(): { root: THREE.Group; rings: THREE.Object3D[] } {
   const root = new THREE.Group()
-  for (const z of [-0.52, 0.52]) {
-    const pillar = mesh(box, mat(0x3a343c, 0, 1, 0.8), 0, 0.55, z, 0.26, 1.15, 0.2)
-    pillar.rotation.x = -z * 0.25
-    root.add(pillar)
-    root.add(mesh(octa, mat(PINK, PINK, 2), 0, 1.22, z * 0.84, 0.09, 0.17, 0.09))
+  const rock = mat(0x35303a, 0, 1, 0.75)
+  for (const side of [-1, 1]) {
+    // a horn built of shrinking stones that curl inward
+    for (let k = 0; k < 7; k++) {
+      const t = k / 6, s = 0.27 * (1 - t * 0.72)
+      const stone = mesh(dodeca, rock, 0, 0.12 + t * 2.0, side * (0.62 + Math.sin(t * 2.6) * 0.16 - t * t * 0.42), s, s * 1.55, s * 0.95)
+      stone.rotation.set(-side * t * 0.55, k * 1.3, 0)
+      root.add(stone)
+      if (k % 2) root.add(mesh(octa, mat(PINK, PINK, 2.4, 0.3, 'smooth'), 0.12 - t * 0.05, 0.14 + t * 2.0, side * (0.56 + Math.sin(t * 2.6) * 0.16 - t * t * 0.42), 0.035, 0.11 * (1.2 - t * 0.5), 0.035, false))
+    }
+    for (let k = 0; k < 3; k++) root.add(mesh(dodeca, rock, 0.25 - k * 0.24, 0.04, side * (0.72 + (k % 2) * 0.14), 0.13 - k * 0.02))
   }
-  const rings = [0.46, 0.32, 0.18].map((radius, i) => {
-    const ring = mesh(torus(radius, 0.035, 4, 7), mat(PINK, PINK, 2.4 - i * 0.4), 0, 0.62, 0, 1, 1, 1, false)
-    ring.rotation.y = Math.PI / 2
-    root.add(ring)
-    return ring
-  })
-  return { root, rings }
+  root.add(mesh(octa, mat(PINK, PINK, 3, 0.2, 'smooth'), 0, 2.3, 0, 0.09, 0.2, 0.09, false))
+  const veil = new THREE.Mesh(shared('veil', () => new THREE.CircleGeometry(1, 40).scale(0.55, 0.95, 1).rotateY(Math.PI / 2)), veilMaterial())
+  veil.position.y = 1.02
+  veil.userData.shared = true
+  root.add(veil)
+  return { root, rings: [] }
 }
+
+let veilShader: THREE.ShaderMaterial | null = null
+const veilMaterial = () => veilShader ??= new THREE.ShaderMaterial({
+  uniforms: { grain: grainMap, clock }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `varying vec2 vUv; uniform sampler2D grain; uniform float clock;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p), a = atan(p.y, p.x) / 6.2832;
+      float swirl = texture2D(grain, vec2(a * 2.0 + r * 0.9 - clock * 0.13, r * 0.55 - clock * 0.22)).r;
+      float fine = texture2D(grain, vec2(a * 4.0 - r * 1.4 + clock * 0.21, r * 0.9 - clock * 0.4)).g;
+      float body = smoothstep(1.0, 0.72, r + (swirl - 0.5) * 0.35);
+      float hot = smoothstep(0.42, 0.75, swirl * 0.65 + fine * 0.45) + smoothstep(0.55, 0.0, r) * 0.5 + smoothstep(0.62, 0.9, r) * 0.7;
+      vec3 c = mix(vec3(0.16, 0.0, 0.1), vec3(3.4, 0.35, 1.1), hot);
+      gl_FragColor = vec4(c, body * 0.94);
+    }`,
+})

@@ -80,3 +80,22 @@ like Cinderwatch, instead of flat coloured blocks.
   Timing each step showed that anti-aliasing was being applied to every
   post-processing step. Applying it to the scene only gave about 70, faster than
   the plain version before it (43 on the menu).
+
+## 2026-12-30: tall buildings, impact and sound
+
+The author asked for tall 3D buildings, for vibration, and for sound and effects
+that feel satisfying and relaxing.
+
+- Added a citadel joined to the beacon by a bridge, a beacon tower, a stone gate
+  around the rift, a ruined tower and drifting watchtowers. Bricks and roof tiles
+  are drawn by shaders on simple shapes, which kept the frame rate at 61 to 73 on
+  an Apple M3.
+- Web pages cannot vibrate a laptop. Phones and gamepads get real vibration; on a
+  computer the camera shake and low bass carry the impact.
+- The sound was rewritten. Nobody had listened to it at this point, so it was
+  checked by measurement: each sound was rendered offline and its loudness
+  compared. The first mix had the music louder than the kills, which was reversed.
+- Trying a phone-sized screen caught a serious bug in a new glow effect: it
+  produced invalid numbers that spread through the bloom and turned the whole
+  picture black. The cause was fixed and a guard added so that one bad pixel can
+  no longer do that.

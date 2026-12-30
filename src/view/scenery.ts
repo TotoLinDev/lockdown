@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { hash } from './kit'
 import type { Palette } from './palette'
-import { patch } from './surface'
+import { GUST, gusts, patch } from './surface'
 import { spray } from './textures'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -210,9 +210,11 @@ export function plantMeshes(plants: Plants, p: Palette, needles: boolean): THREE
   })
   const leaf = patch(new THREE.MeshStandardMaterial({
     vertexColors: true, map: spray(needles ? 'needle' : 'leaf', hash), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.75 - p.wet * 0.2,
-  }), 'leaf', {}, {
+  }), 'leaf', { gusts }, {
+    vertexHead: GUST,
     vertex: `float bend = max(0.0, position.y - 0.1);
-      transformed.x += sin(clock * 1.3 + position.x * 1.7 + position.z) * 0.022 * bend + sin(clock * 3.7 + position.z * 9.0 + position.y * 7.0) * 0.008 * bend;`,
+      transformed.x += sin(clock * 1.3 + position.x * 1.7 + position.z) * 0.022 * bend + sin(clock * 3.7 + position.z * 9.0 + position.y * 7.0) * 0.008 * bend;
+      vec2 air = gustAt(position.xz); transformed.xz += air * 0.16 * bend;`,
     softNormal: true,
   })
   const wood = new THREE.Mesh(merged(plants.wood), bark), leaves = new THREE.Mesh(merged(plants.leaves), leaf)

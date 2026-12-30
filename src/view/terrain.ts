@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { Game } from '../engine/game'
 import { hash } from './kit'
 import type { Palette } from './palette'
-import { patch } from './surface'
+import { GUST, gusts, patch } from './surface'
 import { TILE, type GroundMaps } from './textures'
 
 const SUB = 6
@@ -261,16 +261,22 @@ export function buildTerrain(g: Game, p: Palette, maps: GroundMaps): Terrain {
   blade.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, 0, 0.5, 0, 0, -0.32, 0.55, 0.12, 0.32, 0.55, 0.12, 0, 1, 0.42], 3))
   blade.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3))
   blade.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 4])
-  const grassMat = patch(new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), 'grass', shared, {
-    vertexHead: `varying float vUp; ${wearAt}`,
+  const grassMat = patch(new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), 'grass', { ...shared, gusts }, {
+    vertexHead: `varying float vUp, vGust; ${wearAt} ${GUST}`,
     vertex: `
       vec3 foot = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
       vec2 use = wearAt(foot);
       vUp = position.y;
       transformed *= (1.0 - smoothstep(0.18, 0.55, use.r)) * (1.0 - smoothstep(0.55, 0.8, use.g));
-      transformed.z += (sin(clock * 1.6 + foot.x * 0.9 + foot.z * 0.6) + 0.4 * sin(clock * 4.1 + foot.x * 3.0)) * 0.16 * position.y * position.y;`,
-    head: 'varying float vUp;',
-    color: 'diffuseColor.rgb *= 0.45 + 0.95 * vUp;',
+      transformed.z += (sin(clock * 1.6 + foot.x * 0.9 + foot.z * 0.6) + 0.4 * sin(clock * 4.1 + foot.x * 3.0)) * 0.16 * position.y * position.y;
+      vec2 air = gustAt(foot.xz);
+      vGust = length(air) * position.y;
+      vec3 lean = vec3(air.x, -length(air) * 0.35, air.y) * 0.2 * position.y;
+      transformed += vec3(dot(instanceMatrix[0].xyz, lean) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz),
+        dot(instanceMatrix[1].xyz, lean) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz),
+        dot(instanceMatrix[2].xyz, lean) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz));`,
+    head: 'varying float vUp, vGust;',
+    color: 'diffuseColor.rgb *= (0.45 + 0.95 * vUp) * (1.0 + vGust * 1.3);',
     softNormal: true,
   })
   const grass = new THREE.InstancedMesh(blade, grassMat, spots.length)
