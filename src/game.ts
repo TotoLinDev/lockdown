@@ -18,7 +18,7 @@ let playRAF = 0
 let idleT: number | null = null
 let pending: string | null = null
 let sim: Sim | null = null
-let result: { held: boolean; stopped: number; score: number; placed: Tool[]; final: { dead: boolean; x: number; y: number; slow: boolean }[] } | null = null
+let result: { held: boolean; stopped: number; score: number; placed: Tool[]; final: { dead: boolean; x: number; y: number; slow: boolean; hp: number }[] } | null = null
 
 const level = (): Level => LEVELS[levelIdx]
 
@@ -162,7 +162,7 @@ function renderSim(g: SVGElement, S: Sim) {
   S.foes.forEach(f => {
     if (S.t >= f.born && !f.done && !f.dead) {
       // spawn animation only on the first frame the foe appears
-      drawFoe(g, f.x, f.y, f.slow, S.t - f.born < DT * 1.5)
+      drawFoe(g, f.x, f.y, f.slow, S.t - f.born < DT * 1.5, f.hp, S.level.foeHp, S.t - f.hitT < 0.2)
     }
   })
   S.tracers.forEach(tr => drawTracer(g, tr.x1, tr.y1, tr.x2, tr.y2, tr.life))
@@ -174,13 +174,15 @@ function coreHitFx() {
     core.classList.add('hit')
     setTimeout(() => core.classList.remove('hit'), 450)
   }
+  if (!$('toast').hidden) return
+  toast('Core breached!', true)
 }
 function finalize(S: Sim) {
   result = {
     held: !S.breached, stopped: S.stopped,
     score: !S.breached ? 200 * S.stopped + 150 * (3 - S.placed.length) : 0,
     placed: S.placed.slice(),
-    final: S.foes.filter(f => !f.dead).map(f => ({ dead: f.dead, x: f.x, y: f.y, slow: f.slow })),
+    final: S.foes.filter(f => !f.dead).map(f => ({ dead: f.dead, x: f.x, y: f.y, slow: f.slow, hp: f.hp })),
   }
 }
 
@@ -192,7 +194,7 @@ function initResult() {
   result!.placed.forEach(p => drawTool(svg, p, level().mistRadius, level().sentryRange))
   const g = el('g', {})
   svg.appendChild(g)
-  result!.final.forEach(f => drawFoe(g, f.x, f.y, f.slow))
+  result!.final.forEach(f => drawFoe(g, f.x, f.y, f.slow, false, f.hp ?? 0, level().foeHp))
   ;($('rdef') as HTMLElement).textContent = 'Defense ' + result!.stopped
   const verdict = $('rverdict') as HTMLElement
   verdict.textContent = result!.held ? 'Held' : 'Breached'
@@ -203,7 +205,7 @@ function initResult() {
   renderRanks(list, err)
   ;($('namebox') as HTMLElement).hidden = err || !result!.held
   ;($('again') as HTMLElement).onclick = () => {
-    if (levelIdx < LEVELS.length - 1) levelIdx++
+    if (result!.held && levelIdx < LEVELS.length - 1) levelIdx++
     go('loading'); pending = 'plan'
   }
   resetIdle()

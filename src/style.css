@@ -12,7 +12,7 @@ body{font-family:'Futura','Century Gothic','Trebuchet MS',sans-serif;background:
 #start .veil{position:absolute;inset:0;background:radial-gradient(closest-side at 50% 46%,#fff 30%,rgba(255,255,255,.55) 62%,rgba(255,255,255,0) 100%)}
 .hero{position:relative;display:grid;justify-items:center;gap:28px}
 h1{font-size:min(15vw,190px);line-height:1;font-style:italic;font-weight:700}
-#plan{grid-template-rows:92px 1fr auto}.stage{min-height:0;padding:2vh 2vw}
+#plan{grid-template-rows:92px 1fr auto}.stage{min-height:0;padding:2vh 2vw;overflow:hidden}
 .dock{display:flex;justify-content:center;align-items:center;gap:12px;padding:0 0 2.5vh}
 .tool{display:flex;align-items:center;gap:12px;border:3px solid #17123a;border-radius:99px;padding:6px 28px;font-size:22px;font-weight:700}
 .tool.on{background:#5b2be0;border-color:#5b2be0;color:#fff}
@@ -27,9 +27,11 @@ h1{font-size:min(15vw,190px);line-height:1;font-style:italic;font-weight:700}
 .foe{transform-box:fill-box;transform-origin:center}
 .foe.spawn{animation:spawn .3s ease-out}
 @keyframes spawn{from{transform:scale(0)}to{transform:scale(1)}}
+.foe.hit{animation:foehit .18s}
+@keyframes foehit{from{transform:scale(1.25)}}
 .corep.hit{animation:corehit .4s}
 @keyframes corehit{25%{transform:scale(1.3);fill:#ff3d7f}75%{transform:scale(.85)}}
-@media (prefers-reduced-motion:reduce){.foe,.corep.hit{animation:none}}
+@media (prefers-reduced-motion:reduce){.foe,.foe.hit,.corep.hit{animation:none}}
 .ranks .none{justify-content:center;color:#8b84b8;font-weight:400}
 .name{display:flex;gap:12px;justify-content:center}
 .name input{font:inherit;font-size:28px;font-weight:700;text-transform:uppercase;width:7ch;text-align:center;border:3px solid #17123a;border-radius:12px;padding:8px 4px;color:#17123a}
@@ -41,6 +43,10 @@ h1{font-size:min(15vw,190px);line-height:1;font-style:italic;font-weight:700}
 .ground{fill:#f1eefc}.grid{stroke:#dcd5f7;stroke-width:2;fill:none}.route{stroke:#ff3d7f;stroke-width:8;stroke-linejoin:round;fill:none;opacity:.45}
 .rock{fill:#17123a}.corep{fill:#5b2be0}.coredot{fill:#fff}.spawn{fill:#ff3d7f}
 .foe.slowed{fill:#00b8a9}
+.foe.hit{fill:#fff}
+.hpbg{fill:#17123a;opacity:.25}
+.hpbar{fill:#ff3d7f}
+.tracer{stroke:#5b2be0;stroke-width:6;stroke-linecap:round}
 .mistc{fill:#00b8a9;opacity:.2}.range{stroke:#5b2be0;stroke-width:3;stroke-dasharray:4 8;fill:none}.sentryp,.barrel{fill:#5b2be0}.wall{fill:#00b8a9}.foe{fill:#ff3d7f}
 .ghost{opacity:.45;pointer-events:none}
 .cellhit{fill:transparent;cursor:crosshair}

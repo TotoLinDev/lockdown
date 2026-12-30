@@ -1,11 +1,10 @@
-import { MIST_BASE, SENTRY_BASE, type Level } from './types'
+import { MIST_BASE, type Level } from './types'
 
 /**
- * Difficulty tuning: naive placement (sentries scattered or clustered without
- * thought; barriers without a kill zone) must LOSE on every level; a thoughtful
- * layout wins. Win requires stopping every foe. The key insight players must
- * find: sentries are strong when layered so their fire converges where foes
- * linger (mist slows them inside sentry range), not spread evenly.
+ * Difficulty tuning: with strong sentries (shotEvery 0.6, range 200) a random
+ * layout wins 30-60% of the time (locked by a test), so the game is beatable by
+ * experimentation — but layered sentries over a mist kill-zone is still the
+ * reliable strategy. Barriers-only layouts still lose on every level.
  *
  * Verified wins (tests/engine.test.ts):
  *  L1: sentries (7,2)+(7,3), mist (5,4)
@@ -17,8 +16,8 @@ export const LEVELS: Level[] = [
     name: 'First Breach',
     rocks: [[3, 0], [3, 1], [3, 2], [3, 3], [6, 4], [6, 5], [6, 6], [6, 7], [9, 1], [9, 2], [9, 3]],
     foes: 5, spawnGap: 0.7, speed: 70,
-    shotEvery: SENTRY_BASE.shotEvery, foeHp: 2,
-    mistRadius: MIST_BASE.radius, sentryRange: SENTRY_BASE.range, mistSlow: MIST_BASE.slow,
+    shotEvery: 0.6, foeHp: 3, sentryRange: 200,
+    mistRadius: MIST_BASE.radius, mistSlow: MIST_BASE.slow,
     planTime: 45,
   },
   {
@@ -26,8 +25,8 @@ export const LEVELS: Level[] = [
     rocks: [[2, 1], [2, 2], [2, 3], [2, 4], [4, 6], [4, 7], [5, 0], [5, 1], [5, 2],
             [8, 3], [8, 4], [8, 5], [8, 6], [8, 7], [10, 0], [10, 1]],
     foes: 7, spawnGap: 0.6, speed: 80,
-    shotEvery: 1.8, foeHp: 2,
-    mistRadius: MIST_BASE.radius, sentryRange: SENTRY_BASE.range, mistSlow: MIST_BASE.slow,
+    shotEvery: 0.6, foeHp: 3, sentryRange: 200,
+    mistRadius: MIST_BASE.radius, mistSlow: MIST_BASE.slow,
     planTime: 45,
   },
   {
@@ -35,8 +34,8 @@ export const LEVELS: Level[] = [
     rocks: [[1, 3], [1, 4], [1, 5], [3, 1], [3, 2], [3, 6], [3, 7], [5, 3], [5, 4],
             [7, 1], [7, 2], [7, 6], [7, 7], [9, 3], [9, 4], [9, 5]],
     foes: 9, spawnGap: 0.8, speed: 85,
-    shotEvery: 1.8, foeHp: 2,
-    mistRadius: MIST_BASE.radius, sentryRange: SENTRY_BASE.range, mistSlow: MIST_BASE.slow,
+    shotEvery: 0.6, foeHp: 3, sentryRange: 200,
+    mistRadius: MIST_BASE.radius, mistSlow: MIST_BASE.slow,
     planTime: 45,
   },
 ]

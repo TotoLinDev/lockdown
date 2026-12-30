@@ -8,6 +8,7 @@ export interface FoeState {
   done: boolean
   slow: boolean
   hp: number
+  hitT: number
   x: number
   y: number
 }
@@ -44,7 +45,7 @@ export function newSim(level: Level, placed: Tool[]): Sim {
     level, placed: placed.slice(), pts,
     foes: Array.from({ length: level.foes }, (_, i) => ({
       born: i * level.spawnGap, seg: 0, dead: false, done: false, slow: false,
-      hp: level.foeHp, x: pts[0][0], y: pts[0][1],
+      hp: level.foeHp, hitT: -1, x: pts[0][0], y: pts[0][1],
     })),
     t: 0, shotT: level.shotEvery, stopped: 0, breached: false, tracers: [], finished: false,
   }
@@ -93,6 +94,7 @@ export function simStep(S: Sim): SimShot[] {
       }
       if (best) {
         best.hp--
+        best.hitT = S.t
         shots.push({ x1: sx, y1: sy, x2: best.x, y2: best.y })
         if (best.hp <= 0) { best.dead = true; S.stopped++ }
       }

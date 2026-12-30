@@ -43,12 +43,19 @@ export function drawTool(g: SVGElement, p: Tool, mistR: number, sentryR: number,
   }
 }
 
-export function drawFoe(g: SVGElement, x: number, y: number, slow = false, spawn = false) {
-  g.appendChild(el('path', { class: 'foe' + (slow ? ' slowed' : '') + (spawn ? ' spawn' : ''), d: `M${x - 22} ${y - 20}L${x + 22} ${y}L${x - 22} ${y + 20}Z` }))
+export function drawFoe(g: SVGElement, x: number, y: number, slow = false, spawn = false, hp = 0, maxHp = 0, flash = false) {
+  const grp = el('g', {})
+  grp.appendChild(el('path', { class: 'foe' + (slow ? ' slowed' : '') + (spawn ? ' spawn' : '') + (flash ? ' hit' : ''), d: `M${x - 22} ${y - 20}L${x + 22} ${y}L${x - 22} ${y + 20}Z` }))
+  if (maxHp > 1) {
+    const w = 44
+    grp.appendChild(el('rect', { class: 'hpbg', x: x - w / 2, y: y - 34, width: w, height: 6 }))
+    grp.appendChild(el('rect', { class: 'hpbar', x: x - w / 2, y: y - 34, width: w * Math.max(0, hp) / maxHp, height: 6 }))
+  }
+  g.appendChild(grp)
 }
 
 export function drawTracer(g: SVGElement, x1: number, y1: number, x2: number, y2: number, life: number) {
-  g.appendChild(el('line', { x1, y1, x2, y2, stroke: '#5b2be0', 'stroke-width': 4, 'stroke-linecap': 'round', opacity: Math.max(0, life / 0.35) }))
+  g.appendChild(el('line', { class: 'tracer', x1, y1, x2, y2, opacity: Math.max(0, life / 0.35) }))
 }
 
 /** Static demo decoration for the start screen. */
