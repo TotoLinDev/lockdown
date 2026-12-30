@@ -99,3 +99,13 @@ that feel satisfying and relaxing.
   produced invalid numbers that spread through the bloom and turned the whole
   picture black. The cause was fixed and a guard added so that one bad pixel can
   no longer do that.
+
+## 2026-12-30: vibration that can be felt
+
+The author tried the published game on an Android phone: the sound was
+satisfying, but nothing vibrated. The code had been sending vibrations, but as
+short as 9 milliseconds, and each new one replaced the one still running, so a
+kill could cut off a boss rumble. Pulses are now at least 35 milliseconds, small
+events wait for bigger ones, and phones have a vibration button that buzzes as
+proof when switched on or says so if the browser cannot vibrate. Seven unit tests
+cover these rules.

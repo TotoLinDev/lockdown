@@ -8,7 +8,7 @@ import { command } from './engine/commander'
 import { View, type Cell } from './view/view'
 import { breathe, coinSound, isMuted, playEvent, toggleMute, unlockAudio } from './audio'
 import { loadRanks, readFlag, saveRanks, writeFlag, type RankEntry } from './storage'
-import { feel } from './haptics'
+import { feel, isStill, tap, toggleVibration } from './haptics'
 import { STEPS, type Act, type Target } from './tutorial'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -386,6 +386,7 @@ function syncButtons() {
   $('pause').classList.toggle('on', paused)
   $('pauseicon').setAttribute('d', paused ? 'M8 5l11 7-11 7Z' : 'M7 5h4v14H7zM13 5h4v14h-4z')
   $('waves').style.display = isMuted() ? 'none' : ''
+  $('shakes').style.display = isStill() ? 'none' : ''
 }
 
 let incomingKey = ''
@@ -514,6 +515,10 @@ function togglePause() {
   syncButtons()
 }
 function mute() { unlockAudio(); toggleMute(); syncButtons() }
+function shake() {
+  if (toggleVibration() === 'unsupported') toast('This browser cannot vibrate. Try Chrome on Android')
+  syncButtons()
+}
 
 function bind() {
   const canvas = $<HTMLCanvasElement>('scene')
@@ -538,6 +543,9 @@ function bind() {
   $('speed').onclick = cycleSpeed
   $('pause').onclick = togglePause
   $('mute').onclick = mute
+  $('shake').onclick = shake
+  // only something held in the hand has a use for this button
+  $('shake').hidden = !matchMedia('(pointer: coarse)').matches
   $('quit').onclick = showMenu
   $('home').onclick = showMenu
   $('again').onclick = () => {
@@ -558,7 +566,11 @@ function bind() {
   })
 
   // a clicked button must not stay focused, or Enter repeats it
-  addEventListener('click', e => (e.target as Element).closest?.('button')?.blur())
+  addEventListener('click', e => {
+    const button = (e.target as Element).closest?.('button')
+    button?.blur()
+    if (button && button.id !== 'shake') tap()
+  })
   addEventListener('pointerdown', () => { idle = 0; unlockAudio() }, true)
   addEventListener('pointermove', () => { idle = 0 }, true)
   addEventListener('keydown', e => {
