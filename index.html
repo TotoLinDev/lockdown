@@ -47,7 +47,10 @@
     <h1>Lockdown</h1>
     <h2>Skyhold</h2>
     <div class="islands" id="islands"></div>
-    <button class="cta" id="play">Play</button>
+    <div class="actions">
+      <button class="cta" id="play">Play</button>
+      <button class="ghost" id="learn">How to play</button>
+    </div>
   </div>
 </section>
 
@@ -67,6 +70,16 @@
     </div>
   </div>
 </section>
+
+<div id="lesson" hidden>
+  <div class="ring"></div>
+  <div class="ring"></div>
+  <svg id="arrow" viewBox="0 0 24 24"><path d="M9 2h6v10h5l-8 10-8-10h5Z"/></svg>
+  <div class="panel" id="coach">
+    <p id="coachtext" aria-live="polite"></p>
+    <div class="row"><button class="cta small" id="next"></button><button class="ghost" id="skip">Skip</button></div>
+  </div>
+</div>
 
 <div id="toast" hidden></div>
 <div id="fail" hidden>This game needs a browser with WebGL 2 turned on.</div>

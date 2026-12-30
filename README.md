@@ -10,6 +10,8 @@ the new one before you commit.
 
 ## Play
 
+- A guided first battle teaches the rules one action at a time; replay it with
+  **How to play**
 - 8 waves per island, bosses on waves 4 and 8
 - 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
 - 4 towers with 3 levels each, plus walls to bend the road
@@ -65,6 +67,8 @@ npm run preview  # serve the production build
   damage covering each tile, so the road shifts as defenses change.
 - `src/view/` renders the engine state with three.js. Towers, creatures, islands
   and effects are all generated in code.
+- `src/tutorial.ts` lists the steps of the guided first battle. It runs inside a
+  real game that simply carries on when the lesson ends.
 - `src/audio.ts` synthesizes every sound with the Web Audio API. There are no
   image, model or audio files in the game.
 - `tests/engine.test.ts` covers pathing, building rules, gold, determinism and

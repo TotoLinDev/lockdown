@@ -47,3 +47,17 @@ rechecked with unit tests and a scripted headless browser.
 
 Trying it in the author's Chrome also showed that automatic page translation
 garbled the game's terms, so the page now opts out of translation.
+
+## 2026-12-30: guided first battle
+
+The author opened the game and did not know how to play it, and asked for a
+step-by-step introduction like a commercial game has.
+
+- A script searched the first island for a tower tile that makes the road swing
+  away visibly and a wall tile that brings it back, so the lesson shows the
+  game's main idea in two clicks. Unit tests lock both effects in.
+- A simulated beginner that builds at random beside the road won at most 4 of 24
+  games on the first island. Enemy health was lowered on all three islands; the
+  same bot then won 17 of 24 on the first one after the lesson.
+- The lesson was walked through with scripted mouse clicks at 1366x768 and
+  1920x1080, along with wrong clicks, skipping, quitting and walking away.

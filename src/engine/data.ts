@@ -25,11 +25,11 @@ export interface TowerDef {
 
 export const TOWERS: Record<TowerKind, TowerDef> = {
   wall: {
-    name: 'Wall', cost: [10], air: false, blurb: 'Bends the road',
+    name: 'Wall', cost: [10], air: false, blurb: 'Blocks the road so they go another way',
     levels: [{ range: 0, cooldown: 0, damage: 0 }],
   },
   bolt: {
-    name: 'Ballista', cost: [50, 45, 80], air: true, blurb: 'Fast, single target',
+    name: 'Ballista', cost: [50, 45, 80], air: true, blurb: 'Quick shots at one target',
     levels: [
       { range: 2.9, cooldown: 0.55, damage: 10 },
       { range: 3.2, cooldown: 0.48, damage: 16 },
@@ -37,7 +37,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   mortar: {
-    name: 'Mortar', cost: [90, 80, 140], air: false, blurb: 'Splash, ground only',
+    name: 'Mortar', cost: [90, 80, 140], air: false, blurb: 'Hits groups. Cannot reach flyers',
     levels: [
       { range: 3.6, cooldown: 1.8, damage: 26, splash: 1.1 },
       { range: 3.9, cooldown: 1.6, damage: 46, splash: 1.25 },
@@ -45,7 +45,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   arc: {
-    name: 'Arc Spire', cost: [110, 95, 165], air: true, blurb: 'Chains, pierces armor',
+    name: 'Arc Spire', cost: [110, 95, 165], air: true, blurb: 'Jumps between targets. Ignores armor',
     levels: [
       { range: 2.6, cooldown: 1.0, damage: 14, chain: 3 },
       { range: 2.8, cooldown: 0.9, damage: 23, chain: 4 },
@@ -53,7 +53,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   frost: {
-    name: 'Rime Obelisk', cost: [70, 60, 100], air: true, blurb: 'Slows everything near',
+    name: 'Rime Obelisk', cost: [70, 60, 100], air: true, blurb: 'Slows everything around it',
     levels: [
       { range: 2.0, cooldown: 0.8, damage: 3, slow: 0.4 },
       { range: 2.3, cooldown: 0.8, damage: 6, slow: 0.5 },
@@ -84,13 +84,13 @@ export interface EnemyDef {
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   drifter: { name: 'Drifter', hp: 46, speed: 1.3, armor: 0, bounty: 5, leak: 1, trait: 'Walks the safest road' },
-  skitter: { name: 'Skitter', hp: 30, speed: 2.3, armor: 0, bounty: 4, leak: 1, trait: 'Very fast' },
-  bulwark: { name: 'Bulwark', hp: 170, speed: 0.85, armor: 4, bounty: 12, leak: 2, trait: 'Armored against arrows' },
-  splitter: { name: 'Splitter', hp: 95, speed: 1.1, armor: 0, bounty: 8, leak: 2, splits: 3, trait: 'Breaks into motes' },
+  skitter: { name: 'Skitter', hp: 30, speed: 2.3, armor: 0, bounty: 4, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
+  bulwark: { name: 'Bulwark', hp: 170, speed: 0.85, armor: 4, bounty: 12, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
+  splitter: { name: 'Splitter', hp: 95, speed: 1.1, armor: 0, bounty: 8, leak: 2, splits: 3, trait: 'Breaks into motes. A Mortar hits them all' },
   mote: { name: 'Mote', hp: 18, speed: 1.8, armor: 0, bounty: 2, leak: 1, trait: 'Small and quick' },
-  gale: { name: 'Gale Ray', hp: 55, speed: 1.4, armor: 0, bounty: 7, leak: 1, flies: true, trait: 'Flies over walls' },
-  mender: { name: 'Mender', hp: 90, speed: 1.1, armor: 0, bounty: 11, leak: 1, heals: 9, trait: 'Heals the pack' },
-  tempest: { name: 'Tempest', hp: 720, speed: 0.65, armor: 4, bounty: 90, leak: 10, boss: true, trait: 'Boss' },
+  gale: { name: 'Gale Ray', hp: 55, speed: 1.4, armor: 0, bounty: 7, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
+  mender: { name: 'Mender', hp: 90, speed: 1.1, armor: 0, bounty: 11, leak: 1, heals: 9, trait: 'Heals the creatures around it' },
+  tempest: { name: 'Tempest', hp: 720, speed: 0.65, armor: 4, bounty: 90, leak: 10, boss: true, trait: 'Boss. Costs 10 health if it gets in' },
 }
 
 export interface Group {
@@ -124,7 +124,7 @@ export interface Island {
 
 export const ISLANDS: Island[] = [
   {
-    name: 'Dawn Reach', biome: 'dawn', hpMul: 1, gold: 240,
+    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 240,
     map: [
       '    ....TT....   ',
       '  T.....##.....  ',
@@ -140,7 +140,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 1.12, gold: 260,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 260,
     map: [
       '..T......        ',
       'S.........T      ',
@@ -156,7 +156,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Storm Crown', biome: 'storm', hpMul: 1.45, gold: 280,
+    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 280,
     map: [
       '  .....T.....    ',
       'S.......#......  ',

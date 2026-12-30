@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { DT, ENEMIES, ISLANDS, WAVES } from '../src/engine/data'
-import { build, callWave, canBuild, createGame, routeFrom, sell, step, upgrade, earlyBonus, score, type Game } from '../src/engine/game'
+import { build, callWave, canBuild, createGame, dangerMap, routeFrom, sell, step, upgrade, earlyBonus, score, type Game } from '../src/engine/game'
 import { command } from '../src/engine/commander'
 import { loadRanks } from '../src/storage'
+import { FIRST_TOWER, FIRST_WALL } from '../src/tutorial'
 
 /** Play a whole battle headless. */
 function play(g: Game, ai: boolean): Game {
@@ -147,5 +148,34 @@ describe('leaderboard storage', () => {
   })
   it('reports storage that cannot be read', () => {
     expect(withStorage(() => { throw new Error('blocked') })).toEqual({ list: [], err: true })
+  })
+})
+
+describe('first lesson', () => {
+  const fireOnRoad = (g: Game) => {
+    const danger = dangerMap(g)
+    return routeFrom(g, g.spawns[0]).reduce((sum, i) => sum + danger[i], 0)
+  }
+  it('shows what it says: the road dodges the tower, the wall brings it back', () => {
+    const g = createGame(0)
+    const first = routeFrom(g, g.spawns[0])
+    expect(build(g, 'bolt', FIRST_TOWER.c, FIRST_TOWER.r)).toBeNull()
+    const dodged = routeFrom(g, g.spawns[0])
+    const fire = fireOnRoad(g)
+    expect(dodged).not.toEqual(first)
+    expect(dodged).toContain(FIRST_WALL.r * g.w + FIRST_WALL.c)
+    expect(build(g, 'wall', FIRST_WALL.c, FIRST_WALL.r)).toBeNull()
+    expect(fireOnRoad(g)).toBeGreaterThan(fire * 1.5)
+  })
+  it('holds the first wave with only what it teaches', () => {
+    const g = createGame(0)
+    build(g, 'bolt', FIRST_TOWER.c, FIRST_TOWER.r)
+    build(g, 'wall', FIRST_WALL.c, FIRST_WALL.r)
+    callWave(g)
+    while (g.phase === 'wave') {
+      step(g)
+      if (g.kills >= 2 && g.towers[0].level === 0) expect(upgrade(g, g.towers[0])).toBeNull()
+    }
+    expect([g.phase, g.lives, g.towers[0].level]).toEqual(['build', 20, 1])
   })
 })

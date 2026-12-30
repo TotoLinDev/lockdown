@@ -76,6 +76,8 @@ export class View {
   private t = 0
   private shake = 0
   private camHome = new THREE.Vector3()
+  /** size of one grid cell on screen, in pixels */
+  cellPixels = 40
   private insets = { top: 90, bottom: 110, left: 0 }
   private barBg = new THREE.MeshBasicMaterial({ color: 0x14102a, depthTest: false, transparent: true, opacity: 0.85 })
   private barFg = new THREE.MeshBasicMaterial({ color: 0xff3d7f, depthTest: false, transparent: true, toneMapped: false })
@@ -215,6 +217,7 @@ export class View {
     Object.assign(this.camera, { left: cx - w / 2 * unit, right: cx + w / 2 * unit, top: cy + h / 2 * unit, bottom: cy - h / 2 * unit })
     this.camera.updateProjectionMatrix()
     this.camHome.copy(this.camera.position)
+    this.cellPixels = 1 / unit
     this.fx.setScale(ratio / unit)
     this.bloom.setSize(w, h)
   }

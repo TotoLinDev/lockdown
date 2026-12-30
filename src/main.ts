@@ -7,7 +7,8 @@ import {
 import { command } from './engine/commander'
 import { View, type Cell } from './view/view'
 import { isMuted, playEvent, toggleMute, unlockAudio } from './audio'
-import { loadRanks, saveRanks, type RankEntry } from './storage'
+import { loadRanks, readFlag, saveRanks, writeFlag, type RankEntry } from './storage'
+import { STEPS, type Act, type Target } from './tutorial'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const KINDS: TowerKind[] = ['bolt', 'mortar', 'arc', 'frost', 'wall']
@@ -46,6 +47,9 @@ let toastTimer = 0
 let finalScore = 0
 let saved = false
 const seen = new Set<EnemyKind>()
+/** current tutorial step, or -1 */
+let lesson = -1
+const TAUGHT = 'lockdown.skyhold.taught'
 
 /* ---------- screens ---------- */
 
@@ -54,12 +58,16 @@ function load(islandIndex: number) {
   view.load(game)
   selected = null
   hovered = null
+  upNext.length = 0
   acc = 0
   endDelay = -1
 }
 
 function showMenu() {
   mode = 'menu'
+  lesson = -1
+  $('lesson').hidden = true
+  $('hud').classList.remove('teaching')
   auto = true
   paused = false
   speed = 1
@@ -74,7 +82,7 @@ function showMenu() {
   renderIslands()
 }
 
-function startGame(islandIndex: number) {
+function startGame(islandIndex: number, teach = false) {
   unlockAudio()
   mode = 'play'
   auto = false
@@ -84,13 +92,98 @@ function startGame(islandIndex: number) {
   idle = 0
   kind = 'bolt'
   seen.clear()
+  seen.add('drifter').add('mote')
   $('menu').hidden = true
   $('end').hidden = true
   $('hud').hidden = false
   view.setInsets(innerWidth > 1100 ? 100 : 80, innerWidth > 1100 ? 108 : 230)
   load(islandIndex)
   syncButtons()
-  banner(ISLANDS[islandIndex].name, 'Hold the beacon for 8 waves')
+  if (teach) {
+    $('banner').classList.remove('show')
+    $('hud').classList.add('teaching')
+    $('lesson').hidden = false
+    setLesson(0)
+  } else endLesson()
+}
+
+/* ---------- tutorial ---------- */
+
+function setLesson(i: number) {
+  lesson = i
+  const step = STEPS[i]
+  // picking is part of the lesson, so explanations empty the player's hand
+  if (step.next) { kind = null; selected = null }
+  $('coachtext').textContent = step.text
+  $('next').hidden = !step.next
+  $('next').textContent = step.next ?? ''
+  $('coach').classList.toggle('act', !step.next)
+  $('skip').hidden = i === STEPS.length - 1
+  placeLesson()
+}
+
+function endLesson() {
+  if (lesson >= 0) writeFlag(TAUGHT, true)
+  lesson = -1
+  $('lesson').hidden = true
+  $('hud').classList.remove('teaching')
+  kind = 'bolt'
+  selected = null
+  banner(game.island.name, 'Hold the beacon for 8 waves')
+}
+
+function nextLesson() {
+  if (lesson + 1 < STEPS.length) setLesson(lesson + 1)
+  else endLesson()
+}
+
+/** Outside the lesson everything goes; inside it only the action being taught. */
+const may = (act: Act) => lesson < 0 || !!STEPS[lesson].allow?.(act)
+function guard(act: Act): boolean {
+  if (may(act)) return true
+  const coach = $('coach')
+  coach.classList.remove('nudge')
+  void coach.offsetWidth
+  coach.classList.add('nudge')
+  return false
+}
+
+function targetBox(t: Target): { x: number; y: number; w: number; h: number; round: boolean } {
+  if (typeof t === 'object' && 'ui' in t) {
+    const b = document.querySelector(t.ui)!.getBoundingClientRect()
+    return { x: b.left - 8, y: b.top - 8, w: b.width + 16, h: b.height + 16, round: false }
+  }
+  const px = view.cellPixels
+  const tall = typeof t === 'string' || t.tall
+  const cell = typeof t === 'object' ? t.cell : (i => ({ c: i % game.w, r: Math.floor(i / game.w) }))(t === 'rift' ? game.spawns[0] : game.core)
+  const p = view.project(cell.c + 0.5, cell.r + 0.5, tall ? (t === 'beacon' ? 1 : 0.6) : 0)
+  const w = px * (t === 'beacon' ? 2.7 : tall ? 2.1 : 1.7), h = tall ? w * 1.15 : w * 0.85
+  return { x: p.x - w / 2, y: p.y - h / 2, w, h, round: true }
+}
+
+/** Rings the target, points at it and keeps the text beside it. */
+function placeLesson() {
+  const step = STEPS[lesson]
+  const rings = document.querySelectorAll<HTMLElement>('.ring')
+  const boxes = (step.at ?? []).map(targetBox)
+  rings.forEach((ring, i) => {
+    const b = boxes[i]
+    ring.hidden = !b
+    if (!b) return
+    ring.className = `ring${step.bright ? '' : ' dim'}${b.round ? ' round' : ''}`
+    Object.assign(ring.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' })
+  })
+  const t = boxes[0], coach = $('coach'), arrow = $('arrow')
+  const w = coach.offsetWidth, h = coach.offsetHeight
+  // text goes under targets in the upper part of the screen, above the others
+  const below = t.y + t.h / 2 < innerHeight * 0.45
+  const x = t.x + t.w / 2
+  const ay = below ? t.y + t.h + 34 : t.y - 34
+  arrow.style.left = x + 'px'
+  arrow.style.top = ay + 'px'
+  arrow.style.transform = below ? 'rotate(180deg)' : ''
+  coach.style.left = Math.max(12, Math.min(innerWidth - w - 12, x - w / 2)) + 'px'
+  coach.style.top = Math.max(12, Math.min(innerHeight - h - 12, below ? ay + 28 : ay - 28 - h)) + 'px'
 }
 
 function showEnd() {
@@ -149,7 +242,10 @@ function renderIslands() {
 
 /* ---------- feedback ---------- */
 
+const upNext: EnemyKind[] = []
+
 function banner(title: string, sub = '') {
+  if (lesson >= 0) return
   const el = $('banner')
   el.innerHTML = ''
   const b = document.createElement('b'), s = document.createElement('span')
@@ -158,6 +254,11 @@ function banner(title: string, sub = '') {
   el.append(b, s)
   el.classList.add('show')
   bannerT = 2.6
+}
+
+function introduce(k: EnemyKind) {
+  seen.add(k)
+  banner(ENEMIES[k].name, ENEMIES[k].trait)
 }
 
 function toast(text: string) {
@@ -190,13 +291,15 @@ function react(events: GameEvent[]) {
       flash.classList.remove('hit')
       void flash.offsetWidth
       flash.classList.add('hit')
-    } else if (ev.type === 'spawn' && !seen.has(ev.enemy.kind)) {
-      seen.add(ev.enemy.kind)
-      if (ev.enemy.kind !== 'drifter') banner(ENEMIES[ev.enemy.kind].name, ENEMIES[ev.enemy.kind].trait)
+    } else if (ev.type === 'spawn' && (!seen.has(ev.enemy.kind) || ENEMIES[ev.enemy.kind].boss)) {
+      introduce(ev.enemy.kind)
     } else if (ev.type === 'waveStart') {
+      upNext.length = 0
       banner(`Wave ${ev.wave}`, ev.bonus ? `Early call +${ev.bonus}` : '')
     } else if (ev.type === 'waveEnd' && ev.wave < WAVES.length) {
       banner('Wave cleared', `+${ev.bonus} gold`)
+      // meet new creatures while there is still time to build for them
+      upNext.push(...new Set(WAVES[ev.wave].map(group => group.kind).filter(k => !seen.has(k))))
     } else if (ev.type === 'won' || ev.type === 'lost') {
       endDelay = 1.6
     }
@@ -210,9 +313,8 @@ function buildDock() {
     const b = document.createElement('button')
     b.className = 'card-tool'
     b.dataset.kind = k
-    b.title = TOWERS[k].blurb
-    b.innerHTML = `<kbd>${i + 1}</kbd><svg viewBox="0 0 24 24">${ICONS[k]}</svg><b>${TOWERS[k].name}</b><span>${TOWERS[k].cost[0]}</span>`
-    b.onclick = () => pickKind(k)
+    b.innerHTML = `<kbd>${i + 1}</kbd><svg viewBox="0 0 24 24">${ICONS[k]}</svg><b>${TOWERS[k].name}</b><span>${TOWERS[k].cost[0]}</span><em>${TOWERS[k].blurb}</em>`
+    b.onclick = () => { if (guard({ kind: k })) pickKind(k) }
     return b
   }))
 }
@@ -302,7 +404,7 @@ function updatePopup() {
 /* ---------- input ---------- */
 
 function clickCell(cell: Cell) {
-  if (mode !== 'play') return
+  if (mode !== 'play' || !guard({ cell })) return
   const existing = game.at[cell.r * game.w + cell.c]
   if (existing) { selected = selected === existing ? null : existing; return }
   if (selected) { selected = null; return }
@@ -319,20 +421,20 @@ function flush() {
 }
 
 function doUpgrade() {
-  if (mode !== 'play' || !selected) return
+  if (mode !== 'play' || !selected || !guard('upgrade')) return
   const why = upgrade(game, selected)
   if (why) toast(why)
   flush()
 }
 function doSell() {
-  if (mode !== 'play' || !selected) return
+  if (mode !== 'play' || !selected || lesson >= 0) return
   const why = sell(game, selected)
   if (why) toast(why)
   else selected = null
   flush()
 }
 function doCall() {
-  if (mode !== 'play') return
+  if (mode !== 'play' || !guard('call')) return
   callWave(game)
   flush()
 }
@@ -350,14 +452,17 @@ function bind() {
   canvas.addEventListener('pointermove', e => { hovered = mode === 'play' ? view.pick(e.clientX, e.clientY) : null })
   canvas.addEventListener('pointerleave', () => { hovered = null })
   canvas.addEventListener('pointerdown', e => {
-    if (e.button === 2) { pickKind(null); return }
+    if (e.button === 2) { if (lesson < 0) pickKind(null); return }
     const cell = view.pick(e.clientX, e.clientY)
     if (cell) clickCell(cell)
-    else selected = null
+    else if (lesson < 0) selected = null
   })
   canvas.addEventListener('contextmenu', e => e.preventDefault())
 
-  $('play').onclick = () => startGame(islandChoice)
+  $('play').onclick = () => startGame(islandChoice, islandChoice === 0 && !readFlag(TAUGHT))
+  $('learn').onclick = () => { islandChoice = 0; startGame(0, true) }
+  $('next').onclick = nextLesson
+  $('skip').onclick = endLesson
   $('call').onclick = doCall
   $('up').onclick = doUpgrade
   $('sell').onclick = doSell
@@ -396,7 +501,13 @@ function bind() {
     if (key === 'm') return mute()
     if (mode !== 'play') return
     const n = Number(key)
-    if (n >= 1 && n <= KINDS.length) pickKind(KINDS[n - 1])
+    if (lesson >= 0 && STEPS[lesson].next && (key === ' ' || key === 'enter')) {
+      e.preventDefault()
+      if (!e.repeat) nextLesson()
+      return
+    }
+    if (n >= 1 && n <= KINDS.length) { if (guard({ kind: KINDS[n - 1] })) pickKind(KINDS[n - 1]) }
+    else if (lesson >= 0 && key !== ' ' && key !== 'u') return
     else if (key === 'u') doUpgrade()
     else if (key === 'x') doSell()
     else if (key === 'c') toggleAuto()
@@ -411,7 +522,7 @@ function bind() {
 /* ---------- loop ---------- */
 
 function tick(dt: number, draw = true) {
-  if (!paused) {
+  if (!paused && (lesson < 0 || STEPS[lesson].live)) {
     acc += dt * speed
     while (acc >= DT) {
       acc -= DT
@@ -427,18 +538,26 @@ function tick(dt: number, draw = true) {
   // the attract battle replays on whichever island is selected
   if (mode === 'menu' && (game.phase === 'won' || game.phase === 'lost')) showMenu()
   if (endDelay >= 0 && (endDelay -= dt) < 0 && mode === 'play') showEnd()
-  if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('show')
+  if (bannerT > 0 && (bannerT -= dt) <= 0) {
+    if (upNext.length) introduce(upNext.shift()!)
+    else $('banner').classList.remove('show')
+  }
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true
   // a booth game must reset itself for the next visitor
   idle += dt
   if ((mode === 'end' && idle > 30) || (mode === 'play' && (!auto || paused) && idle > 120)) {
-    islandChoice = 0 // the next visitor starts at the beginning
+    islandChoice = 0 // the next visitor starts at the beginning, lesson included
+    writeFlag(TAUGHT, false)
     showMenu()
   }
 
   if (mode === 'play') updateHud()
+  if (lesson >= 0) {
+    if (STEPS[lesson].done?.(game, kind, selected)) nextLesson()
+    else placeLesson()
+  }
 
-  const aiming = mode === 'play' && !selected ? hovered : null
+  const aiming = mode === 'play' && !selected && hovered && may({ cell: hovered }) ? hovered : null
   if (!draw) return
   view.hover(aiming, kind)
   const onTower = hovered ? game.at[hovered.r * game.w + hovered.c] : null
@@ -474,7 +593,9 @@ function boot() {
     // inspection hooks for automated screenshots, not part of the built game
     Object.assign(window, {
       __sky: {
-        start: startGame,
+        start: (i: number) => startGame(i),
+        teach: () => startGame(0, true),
+        get lesson() { return lesson },
         get game() { return game },
         get memory() { return view.memory },
         auto: (on: boolean) => { auto = on; aiUsed ||= on; syncButtons() },
