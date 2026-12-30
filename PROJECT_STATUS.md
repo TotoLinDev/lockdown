@@ -30,8 +30,9 @@
 - 用户报告的播放 bug 已修：敌人每帧重建导致出生动画重启卡在 scale(0)；改为只在首帧加 spawn class。弹道和核心受击检查无同类问题
 - 浏览器截图证据：战斗中敌人可见推进、雾内减速、哨塔弹道可见；结果页 Held 正常
 - 证据：`npx tsc` 0 错误；`npx vitest run` 18/18 过；Playwright 无脚本错误
-- 本地 commit：`0149ddd`（主体）、打磨轮、`48ff931`（复查修复 + 动画修复）
-- 接着做：发布准备——英文 README、许可证、评委体验步骤、部署。【停】等确认
+- 发布材料完成（`1926dc3`）：英文 README（玩法/运行/评委步骤）、MIT LICENSE、docs/ 三张游戏截图
+- 生产构建验证：`npm run build` 成功（gzip 后 JS 4.8kB），相对路径 `./assets/`，dist 起服务后 Playwright 全流程无错误
+- 接着做：建公开 GitHub 仓库 + push + GitHub Pages 部署（需 GitHub 账号权限）。【停】等确认
 
 ## 原型修复记录（2026-12-30，design/prototype.html）
 - 已修：停在加载页；Play 回到开始页；隐藏元素仍显示；横向网格线画歪；路线穿过障碍；点击格子与放置格子错位
