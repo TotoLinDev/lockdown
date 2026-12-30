@@ -140,14 +140,18 @@ export class View {
   load(game: Game) {
     this.game = game
     this.scene.remove(this.world)
+    this.island?.dispose()
+    this.fx.dispose()
+    this.dropGhost()
+    ;(this.scene.background as THREE.Texture | null)?.dispose()
     this.world = new THREE.Group()
     this.towers.clear()
     this.enemies.clear()
     this.shots.clear()
     this.fx = new Fx()
     this.layoutKey = ''
-    this.ghost = null
     this.ghostKey = ''
+    this.preview = []
 
     const p = PALETTES[game.island.biome]
     this.scene.background = skyTexture(p)
@@ -258,7 +262,7 @@ export class View {
     ;(this.cursor.material as THREE.MeshBasicMaterial).color.setHex(why || !affordable ? 0xff3d5a : 0x31e6d0)
     if (key === this.ghostKey) return
     this.ghostKey = key
-    if (this.ghost) { this.world.remove(this.ghost); this.ghost = null }
+    this.dropGhost()
     this.preview = []
     if (!free) return
     const model = towerModel(kind!, 0)
@@ -276,6 +280,16 @@ export class View {
     this.world.add(this.ghost)
     if (!why) this.preview = g.spawns.map(s => this.path(routeFrom(g, s, { kind: kind!, ...cell! })))
   }
+
+  /** the ghost has private see-through materials; its geometry is shared */
+  private dropGhost() {
+    if (!this.ghost) return
+    this.world.remove(this.ghost)
+    this.ghost.traverse(o => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose() })
+    this.ghost = null
+  }
+
+  get memory() { return { ...this.renderer.info.memory } }
 
   showRange(x: number, y: number, radius: number) {
     this.range.visible = radius > 0

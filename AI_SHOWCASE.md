@@ -34,3 +34,16 @@ What happened along the way:
 - Difficulty was adjusted with a script that lets the commander play each island
   under different health and gold settings. This is a rough guide only; it has
   not been balanced with human players yet.
+
+## 2026-12-30: independent review
+
+A second AI agent that had not written the code reviewed it and reported ten
+problems, mostly ones that matter on a booth laptop: a paused game never reset,
+AI-played runs could be saved to the leaderboard, a corrupt stored value
+disabled it, selling before the last kill raised the score, pausing kept the
+early-call bonus, swapping wall gaps could stall enemies, Enter repeated a
+clicked button, and GPU buffers piled up across restarts. All ten were fixed and
+rechecked with unit tests and a scripted headless browser.
+
+Trying it in the author's Chrome also showed that automatic page translation
+garbled the game's terms, so the page now opts out of translation.

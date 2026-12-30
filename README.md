@@ -42,7 +42,9 @@ Mouse to pick and place. Keyboard shortcuts:
 | `Esc` | Deselect |
 
 Selling gives a full refund during the build pause in which the tower was
-placed, and 70% afterwards.
+placed, and 70% afterwards. Walls cannot be sold while a wave is running.
+Pausing during a build phase gives up that wave's early-call bonus, and runs
+that used the AI commander are not entered on the leaderboard.
 
 ## Run it
 

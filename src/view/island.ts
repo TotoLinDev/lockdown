@@ -59,6 +59,15 @@ export function skyTexture(p: Palette): THREE.CanvasTexture {
   return tex
 }
 
+let puff: THREE.CanvasTexture | null = null
+const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true })
+const waters = new Map<number, THREE.MeshBasicMaterial>()
+function water(opacity: number) {
+  let m = waters.get(opacity)
+  if (!m) waters.set(opacity, m = new THREE.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity, depthWrite: false }))
+  return m
+}
+
 function puffTexture(): THREE.CanvasTexture {
   const cv = document.createElement('canvas')
   cv.width = cv.height = 128
@@ -96,6 +105,8 @@ const compose = (x: number, y: number, z: number, sx: number, sy: number, sz: nu
 export interface Island {
   root: THREE.Group
   animate: (t: number) => void
+  /** frees what was made for this island alone */
+  dispose: () => void
 }
 
 export function buildIsland(g: Game): Island {
@@ -140,7 +151,6 @@ export function buildIsland(g: Game): Island {
       }
     }
   }
-  const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true })
   root.add(instanced(box, white, tops))
   root.add(instanced(box, white, soil))
   root.add(instanced(cone(0.62, 1, 5), white, under))
@@ -219,7 +229,6 @@ export function buildIsland(g: Game): Island {
   const drops: THREE.Mesh[] = []
   if (fall) {
     const x = fall[0] + 0.5 - ox, z = fall[1] + 1 - oz
-    const water = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity, depthWrite: false })
     // a thin stream across the last tile, then a sheet that fades as it drops
     root.add(mesh(box, water(0.55), x, 0.006, z - 0.25, 0.34, 0.012, 0.5, false))
     for (let k = 0; k < 6; k++) {
@@ -249,7 +258,7 @@ export function buildIsland(g: Game): Island {
   }
 
   // sea of clouds
-  const puff = puffTexture()
+  puff ??= puffTexture()
   const clouds: { s: THREE.Sprite; x: number; speed: number }[] = []
   for (let k = 0; k < 70; k++) {
     const sm = new THREE.SpriteMaterial({ map: puff, color: p.cloud, transparent: true, opacity: 0.1 + hash(k, 5) * 0.2, depthWrite: false })
@@ -264,6 +273,12 @@ export function buildIsland(g: Game): Island {
 
   return {
     root,
+    dispose() {
+      root.traverse(o => {
+        if (o instanceof THREE.InstancedMesh) o.dispose()
+        else if (o instanceof THREE.Sprite) o.material.dispose()
+      })
+    },
     animate(t) {
       for (const d of drops) d.position.y = -(((t * 0.75 + d.userData.phase) % 1) ** 1.6) * 5
       for (const c of clouds) c.s.position.x = ((c.x + t * c.speed + 23) % 46) - 23

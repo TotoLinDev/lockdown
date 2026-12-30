@@ -73,6 +73,8 @@ export type Phase = 'build' | 'wave' | 'won' | 'lost'
 export interface Game {
   islandIndex: number
   island: Island
+  /** set when the player paused this build phase: no early-call reward */
+  noBonus: boolean
   w: number
   h: number
   /** 0 sky, 1 land, 2 rock, 3 tree */
@@ -121,7 +123,7 @@ export function createGame(islandIndex = 0): Game {
     islandIndex, island, w, h, tiles, spawns, core,
     towers: [], at: new Array(w * h).fill(null),
     enemies: [], shots: [], queue: [],
-    gold: island.gold, lives: LIVES, wave: 0, phase: 'build', timer: FIRST_BUILD_TIME,
+    noBonus: false, gold: island.gold, lives: LIVES, wave: 0, phase: 'build', timer: FIRST_BUILD_TIME,
     waveTime: 0, tick: 0, kills: 0,
     field: new Float64Array(w * h), events: [], nextId: 1,
   }
@@ -271,17 +273,20 @@ export function upgrade(g: Game, t: Tower): string | null {
   return null
 }
 
-export function sell(g: Game, t: Tower): void {
-  if (g.phase === 'won' || g.phase === 'lost' || !g.towers.includes(t)) return
+export function sell(g: Game, t: Tower): string | null {
+  if (g.phase === 'won' || g.phase === 'lost' || !g.towers.includes(t)) return 'Battle is over'
+  // otherwise swapping two gaps back and forth keeps walkers pacing for ever
+  if (t.kind === 'wall' && g.phase === 'wave') return 'Walls are locked during a wave'
   const refund = sellValue(t)
   g.gold += refund
   g.towers.splice(g.towers.indexOf(t), 1)
   g.at[t.r * g.w + t.c] = null
   reroute(g)
   g.events.push({ type: 'sell', tower: t, refund })
+  return null
 }
 
-export const earlyBonus = (g: Game) => (g.phase === 'build' && g.wave > 0 ? Math.ceil(g.timer) * 2 : 0)
+export const earlyBonus = (g: Game) => (g.phase === 'build' && g.wave > 0 && !g.noBonus ? Math.ceil(g.timer) * 2 : 0)
 
 export function callWave(g: Game): void {
   if (g.phase !== 'build') return
@@ -480,11 +485,14 @@ export function step(g: Game): void {
     } else {
       g.phase = 'build'
       g.timer = BUILD_TIME
+      g.noBonus = false
     }
   }
 }
 
 export function score(g: Game): number {
   const base = g.kills * 10
-  return g.phase === 'won' ? base + g.lives * 150 + g.gold * 2 + 1000 * (g.islandIndex + 1) : base
+  // buildings count at their resale value, so selling up at the end gains nothing
+  const assets = g.towers.reduce((s, t) => s + sellValue(t), g.gold)
+  return g.phase === 'won' ? base + g.lives * 150 + assets * 2 + 1000 * (g.islandIndex + 1) : base
 }

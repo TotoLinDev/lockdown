@@ -4,15 +4,18 @@ export interface RankEntry { n: string; s: number }
 const KEY = 'lockdown.skyhold.ranks'
 
 export function loadRanks(): { list: RankEntry[]; err: boolean } {
+  let raw: string | null
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || 'null')
-    const list = Array.isArray(v)
-      ? v.filter((e): e is RankEntry => typeof e?.n === 'string' && typeof e?.s === 'number')
-      : []
-    return { list, err: false }
+    raw = localStorage.getItem(KEY)
   } catch {
     return { list: [], err: true }
   }
+  let v: unknown = null
+  try { v = JSON.parse(raw || 'null') } catch { /* corrupt: start a new board */ }
+  const list = Array.isArray(v)
+    ? v.filter((e): e is RankEntry => typeof e?.n === 'string' && typeof e?.s === 'number')
+    : []
+  return { list, err: false }
 }
 
 export function saveRanks(list: RankEntry[]): boolean {

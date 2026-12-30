@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { DT, ENEMIES, ISLANDS, WAVES } from '../src/engine/data'
-import { build, callWave, canBuild, createGame, routeFrom, sell, step, upgrade, type Game } from '../src/engine/game'
+import { build, callWave, canBuild, createGame, routeFrom, sell, step, upgrade, earlyBonus, score, type Game } from '../src/engine/game'
 import { command } from '../src/engine/commander'
+import { loadRanks } from '../src/storage'
 
 /** Play a whole battle headless. */
 function play(g: Game, ai: boolean): Game {
@@ -98,5 +99,53 @@ describe('battle', () => {
     const ray = g.enemies.find(e => ENEMIES[e.kind].flies)!
     expect(ray).toBeDefined()
     expect(Math.abs(ray.y - 5.5)).toBeLessThan(0.01)
+  })
+})
+
+describe('booth fair play', () => {
+  it('walls cannot be sold while a wave is running', () => {
+    const g = createGame(0)
+    expect(build(g, 'wall', 6, 2)).toBeNull()
+    callWave(g)
+    const gold = g.gold
+    expect(sell(g, g.towers[0])).toBe('Walls are locked during a wave')
+    expect([g.towers.length, g.gold]).toEqual([1, gold])
+  })
+
+  it('pausing during the build phase forfeits that early bonus only', () => {
+    const g = createGame(0)
+    g.wave = 1
+    expect(earlyBonus(g)).toBeGreaterThan(0)
+    g.noBonus = true
+    expect(earlyBonus(g)).toBe(0)
+    callWave(g)
+    for (const t of g.queue.splice(0)) void t
+    step(g)
+    expect([g.phase, g.noBonus, earlyBonus(g) > 0]).toEqual(['build', false, true])
+  })
+
+  it('selling everything before the end does not raise the score', () => {
+    const g = createGame(0)
+    build(g, 'bolt', 6, 4)
+    callWave(g)
+    g.phase = 'won'
+    const kept = score(g)
+    g.phase = 'wave'
+    sell(g, g.towers[0])
+    g.phase = 'won'
+    expect(score(g)).toBe(kept)
+  })
+})
+
+describe('leaderboard storage', () => {
+  const withStorage = (getItem: () => string | null) => {
+    Object.assign(globalThis, { localStorage: { getItem, setItem: () => {} } })
+    return loadRanks()
+  }
+  it('treats a corrupt value as an empty board so it can be overwritten', () => {
+    expect(withStorage(() => '{oops')).toEqual({ list: [], err: false })
+  })
+  it('reports storage that cannot be read', () => {
+    expect(withStorage(() => { throw new Error('blocked') })).toEqual({ list: [], err: true })
   })
 })

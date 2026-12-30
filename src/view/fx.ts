@@ -61,6 +61,15 @@ export class Fx {
     this.root.add(points)
   }
 
+  dispose() {
+    this.root.traverse(o => {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+        o.geometry.dispose()
+        ;(o.material as THREE.Material).dispose()
+      }
+    })
+  }
+
   /** pixels per world unit, so points keep their size at any resolution */
   setScale(pixelsPerUnit: number) { this.uniforms.scale.value = pixelsPerUnit }
 

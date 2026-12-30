@@ -35,6 +35,7 @@ let hovered: Cell | null = null
 let speed = 1
 let paused = false
 let auto = false
+let aiUsed = false
 let acc = 0
 let lastFrame = 0
 let thinkT = 0
@@ -77,6 +78,7 @@ function startGame(islandIndex: number) {
   unlockAudio()
   mode = 'play'
   auto = false
+  aiUsed = false
   paused = false
   speed = 1
   idle = 0
@@ -103,12 +105,14 @@ function showEnd() {
   verdict.textContent = won ? 'Held' : 'Breached'
   verdict.className = won ? 'held' : 'breached'
   $('score').textContent = String(finalScore)
-  $('summary').textContent = `${game.kills} stopped · wave ${game.wave}/${WAVES.length}`
+  $('summary').textContent = `${game.kills} stopped · wave ${game.wave}/${WAVES.length}${aiUsed ? ' · AI assisted' : ''}`
   $('again').textContent = won && game.islandIndex < ISLANDS.length - 1 ? 'Next island' : 'Play again'
   const { list, err } = loadRanks()
   renderRanks(err ? null : list)
-  $('nameform').hidden = err || finalScore <= 0 || (list.length >= 5 && finalScore <= list[list.length - 1].s)
+  $('nameform').hidden = err || aiUsed || finalScore <= 0 || (list.length >= 5 && finalScore <= list[list.length - 1].s)
   $<HTMLInputElement>('nick').value = ''
+  // typing straight away must land in the box, not on shortcuts
+  if (!$('nameform').hidden) $('nick').focus()
 }
 
 function renderRanks(list: RankEntry[] | null, mine = -1) {
@@ -286,7 +290,9 @@ function updatePopup() {
   up.hidden = t.kind === 'wall'
   up.textContent = cost === null ? 'Max level' : `Upgrade ${cost}`
   up.disabled = cost === null || game.gold < cost
-  $('sell').textContent = `Sell +${sellValue(t)}`
+  const sellButton = $<HTMLButtonElement>('sell')
+  sellButton.textContent = `Sell +${sellValue(t)}`
+  sellButton.disabled = t.kind === 'wall' && game.phase === 'wave'
   const p = view.project(t.c + 0.5, t.r + 0.5, 1)
   const box = popup.getBoundingClientRect()
   popup.style.left = Math.max(8, Math.min(innerWidth - box.width - 8, p.x + 36)) + 'px'
@@ -320,8 +326,9 @@ function doUpgrade() {
 }
 function doSell() {
   if (mode !== 'play' || !selected) return
-  sell(game, selected)
-  selected = null
+  const why = sell(game, selected)
+  if (why) toast(why)
+  else selected = null
   flush()
 }
 function doCall() {
@@ -329,9 +336,13 @@ function doCall() {
   callWave(game)
   flush()
 }
-function toggleAuto() { auto = !auto; syncButtons() }
+function toggleAuto() { auto = !auto; aiUsed ||= auto; syncButtons() }
 function cycleSpeed() { speed = speed === 3 ? 1 : speed + 1; syncButtons() }
-function togglePause() { paused = !paused; syncButtons() }
+function togglePause() {
+  paused = !paused
+  if (paused && game.phase === 'build') game.noBonus = true
+  syncButtons()
+}
 function mute() { unlockAudio(); toggleMute(); syncButtons() }
 
 function bind() {
@@ -373,6 +384,8 @@ function bind() {
     $('nameform').hidden = true
   })
 
+  // a clicked button must not stay focused, or Enter repeats it
+  addEventListener('click', e => (e.target as Element).closest?.('button')?.blur())
   addEventListener('pointerdown', () => { idle = 0; unlockAudio() }, true)
   addEventListener('pointermove', () => { idle = 0 }, true)
   addEventListener('keydown', e => {
@@ -411,16 +424,17 @@ function tick(dt: number, draw = true) {
   }
   flush()
 
-  if (mode === 'menu' && (game.phase === 'won' || game.phase === 'lost')) {
-    islandChoice = (islandChoice + 1) % ISLANDS.length
-    showMenu()
-  }
+  // the attract battle replays on whichever island is selected
+  if (mode === 'menu' && (game.phase === 'won' || game.phase === 'lost')) showMenu()
   if (endDelay >= 0 && (endDelay -= dt) < 0 && mode === 'play') showEnd()
   if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').classList.remove('show')
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true
   // a booth game must reset itself for the next visitor
   idle += dt
-  if ((mode === 'end' && idle > 30) || (mode === 'play' && !auto && !paused && idle > 120)) showMenu()
+  if ((mode === 'end' && idle > 30) || (mode === 'play' && (!auto || paused) && idle > 120)) {
+    islandChoice = 0 // the next visitor starts at the beginning
+    showMenu()
+  }
 
   if (mode === 'play') updateHud()
 
@@ -462,7 +476,8 @@ function boot() {
       __sky: {
         start: startGame,
         get game() { return game },
-        auto: (on: boolean) => { auto = on; syncButtons() },
+        get memory() { return view.memory },
+        auto: (on: boolean) => { auto = on; aiUsed ||= on; syncButtons() },
         run: (seconds: number) => {
           for (let i = 0; i < seconds * 20 && $("end").hidden; i++) tick(0.05, false)
         },

@@ -1,7 +1,7 @@
 /** Every model in the game is built here from primitives. No asset files. */
 import * as THREE from 'three'
 import type { EnemyKind, TowerKind } from '../engine/data'
-import { box, cone, cyl, dodeca, ico, mat, mesh, octa } from './kit'
+import { box, cone, cyl, dodeca, ico, mat, mesh, octa, shared, torus } from './kit'
 
 const STONE = 0x9a93ad
 const STONE_DARK = 0x5d5675
@@ -67,13 +67,13 @@ export function towerModel(kind: TowerKind, level: number): TowerModel {
   } else if (kind === 'mortar') {
     const r = 0.3 + level * 0.035
     root.add(mesh(cyl(r, r + 0.06, 0.28, 9), mat(STONE_DARK), 0, 0.38, 0))
-    root.add(mesh(new THREE.TorusGeometry(r, 0.045, 5, 12), mat(GOLD, GOLD, 0.2), 0, 0.53, 0).rotateX(Math.PI / 2))
+    root.add(mesh(torus(r, 0.045, 5, 12), mat(GOLD, GOLD, 0.2), 0, 0.53, 0).rotateX(Math.PI / 2))
     turret = new THREE.Group()
     turret.position.y = 0.56
     const barrel = new THREE.Group()
     barrel.rotation.z = -0.75
     barrel.add(mesh(cyl(0.14 + level * 0.025, 0.18 + level * 0.02, 0.52 + level * 0.08, 9), mat(0x3c3654, 0, 1, 0.5), 0, 0.2, 0))
-    barrel.add(mesh(new THREE.TorusGeometry(0.15 + level * 0.025, 0.035, 5, 10), mat(0xff9a3d, 0xff7a1f, 1.4), 0, 0.46 + level * 0.04, 0).rotateX(Math.PI / 2))
+    barrel.add(mesh(torus(0.15 + level * 0.025, 0.035, 5, 10), mat(0xff9a3d, 0xff7a1f, 1.4), 0, 0.46 + level * 0.04, 0).rotateX(Math.PI / 2))
     turret.add(barrel)
     turret.add(mesh(dodeca, mat(STONE), 0, 0.02, 0, 0.17))
     root.add(turret)
@@ -83,7 +83,7 @@ export function towerModel(kind: TowerKind, level: number): TowerModel {
     root.add(mesh(cyl(0.08, 0.22, h, 6), mat(0x4a3d78), 0, 0.24 + h / 2, 0))
     for (let i = 0; i <= level + 1; i++) {
       const y = 0.4 + i * (h - 0.2) / (level + 2)
-      root.add(mesh(new THREE.TorusGeometry(0.2 - i * 0.022, 0.026, 5, 14), mat(GOLD, GOLD, 0.35), 0, y, 0).rotateX(Math.PI / 2))
+      root.add(mesh(torus(0.2 - i * 0.022, 0.026, 5, 14), mat(GOLD, GOLD, 0.35), 0, y, 0).rotateX(Math.PI / 2))
     }
     const orb = mesh(ico, mat(0xc9b6ff, VIOLET, 2.6), 0, 0.42 + h, 0, 0.14 + level * 0.025)
     root.add(orb)
@@ -98,7 +98,7 @@ export function towerModel(kind: TowerKind, level: number): TowerModel {
       shard.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4)
       root.add(shard)
     }
-    const halo = mesh(new THREE.TorusGeometry(0.3, 0.02, 4, 18), mat(TEAL, TEAL, 1.8), 0, 0.3 + h, 0)
+    const halo = mesh(torus(0.3, 0.02, 4, 18), mat(TEAL, TEAL, 1.8), 0, 0.3 + h, 0)
     halo.rotation.x = Math.PI / 2
     root.add(halo)
     spin.push(halo)
@@ -178,12 +178,14 @@ export function enemyModel(kind: EnemyKind): EnemyModel {
     fly.add(mesh(octa, mat(0x3c5fa8, 0x10244f), 0, 0, 0, 0.3, 0.09, 0.13))
     for (const side of [-1, 1]) {
       const wing = new THREE.Group()
-      const geo = new THREE.BufferGeometry()
-      geo.setAttribute('position', new THREE.Float32BufferAttribute([
-        0.18, 0, 0, -0.2, 0, 0, -0.14, 0, 0.55 * side,
-      ], 3))
-      geo.computeVertexNormals()
-      const wm = mat(0x6f9be8, 0x1d3c80).clone()
+      const geo = shared(`wing:${side}`, () => {
+        const shape = new THREE.BufferGeometry()
+        shape.setAttribute('position', new THREE.Float32BufferAttribute([0.18, 0, 0, -0.2, 0, 0, -0.14, 0, 0.55 * side], 3))
+        shape.computeVertexNormals()
+        return shape
+      })
+      // its own cache entry (glow 1.01): this one is double sided
+      const wm = mat(0x6f9be8, 0x1d3c80, 1.01)
       wm.side = THREE.DoubleSide
       wing.add(mesh(geo, wm))
       wing.position.z = 0.08 * side
@@ -199,7 +201,7 @@ export function enemyModel(kind: EnemyKind): EnemyModel {
     body.add(mesh(cone(0.27, 0.62, 7), mat(0x2f6b55, 0x0d2b20), 0, 0.31, 0))
     body.add(mesh(ico, mat(0x1d4436), 0, 0.64, 0, 0.14))
     eyes(body, 0.12, 0.64, 0.05, 0.04)
-    const halo = mesh(new THREE.TorusGeometry(0.22, 0.028, 4, 16), mat(0x7dffb0, 0x3dff8a, 2.2), 0, 0.9, 0)
+    const halo = mesh(torus(0.22, 0.028, 4, 16), mat(0x7dffb0, 0x3dff8a, 2.2), 0, 0.9, 0)
     halo.rotation.x = Math.PI / 2
     body.add(halo)
     limbs.push(halo)
@@ -263,7 +265,7 @@ export function beaconModel(): { root: THREE.Group; crystal: THREE.Object3D; rin
   const crystal = mesh(octa, mat(0xd8ccff, VIOLET, 2.0, 0.2), 0, 1.75, 0, 0.36, 0.62, 0.36)
   root.add(crystal)
   const rings = [0.62, 0.8].map((radius, i) => {
-    const ring = mesh(new THREE.TorusGeometry(radius, 0.022, 4, 32), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.6), 0, 1.75, 0)
+    const ring = mesh(torus(radius, 0.022, 4, 32), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.6), 0, 1.75, 0)
     root.add(ring)
     return ring
   })
@@ -279,7 +281,7 @@ export function riftModel(): { root: THREE.Group; rings: THREE.Object3D[] } {
     root.add(mesh(octa, mat(PINK, PINK, 2), 0, 1.22, z * 0.84, 0.09, 0.17, 0.09))
   }
   const rings = [0.46, 0.32, 0.18].map((radius, i) => {
-    const ring = mesh(new THREE.TorusGeometry(radius, 0.035, 4, 7), mat(PINK, PINK, 2.4 - i * 0.4), 0, 0.62, 0, 1, 1, 1, false)
+    const ring = mesh(torus(radius, 0.035, 4, 7), mat(PINK, PINK, 2.4 - i * 0.4), 0, 0.62, 0, 1, 1, 1, false)
     ring.rotation.y = Math.PI / 2
     root.add(ring)
     return ring
