@@ -82,8 +82,12 @@ export function finished(m: THREE.MeshStandardMaterial, finish: Finish): THREE.M
   return patch(m, `finish-${finish}`, {}, {
     vertexHead: 'varying vec3 vAt, vFace;',
     vertex: `
-      vec3 size = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz));
-      vAt = position * size + modelMatrix[1].xyz * 0.37;
+      mat4 whole = modelMatrix;
+      #ifdef USE_INSTANCING
+        whole = modelMatrix * instanceMatrix;
+      #endif
+      vec3 size = vec3(length(whole[0].xyz), length(whole[1].xyz), length(whole[2].xyz));
+      vAt = position * size + whole[1].xyz * 0.37;
       vFace = normal;
       ${wood ? `// grain runs along the longest side
       vAt *= size.y > max(size.x, size.z) ? vec3(3.2, 0.5, 3.2) : size.x > size.z ? vec3(0.5, 3.2, 3.2) : vec3(3.2, 3.2, 0.5);` : ''}`,

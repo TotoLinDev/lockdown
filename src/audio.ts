@@ -149,7 +149,7 @@ function hiss(kind: BiquadFilterType, freq: number, v: Voice & { q?: number }) {
 function mallet(freq: number, vol: number, pan = 0, at = 0, ring = 0.5) {
   tone(freq, { dur: ring, vol, at, pan, hall: 0.4 })
   tone(freq * 3.93, { dur: ring * 0.22, vol: vol * 0.3, at, pan, hall: 0.25 })
-  tone(freq * 9.1, { dur: 0.03, vol: vol * 0.12, at, pan })
+  tone(Math.min(freq * 9.1, 17000), { dur: 0.03, vol: vol * 0.12, at, pan })
 }
 /** Glass: a few partials that do not quite agree. */
 function glass(freq: number, vol: number, pan = 0, at = 0) {
@@ -207,11 +207,11 @@ export function playEvent(ev: GameEvent, pan = 0) {
         for (let k = 0; k < 14; k++) hiss('bandpass', 900 + Math.random() * 2600, { at: 0.25 + Math.random() * 1.1, dur: 0.03, vol: 0.09, q: 4, pan, hall: 0.4 })
         break
       }
-      // quick kills climb the scale, then keep dancing near the top
-      streak = now() - lastKill < 1.5 ? streak + 1 : 0
+      if (!every('kill', 0.055)) break
+      // quick kills climb the scale; long streaks wander up and down it like a tune
+      streak = now() - lastKill < 1.2 ? streak + 1 : 0
       lastKill = now()
-      if (!every('kill', 0.045)) break
-      const step = streak < 11 ? streak : 8 + (streak % 4)
+      const step = streak < 11 ? streak : 11 - Math.abs(8 - (streak - 11) % 16) + (streak % 3 ? 0 : 2)
       tone(260 * vary(0.15), { to: 900, dur: 0.055, vol: 0.22, pan }) // pop
       hiss('bandpass', 1900 * vary(0.3), { at: 0.01, dur: 0.05, vol: 0.12, q: 1.5, pan, hall: 0.15 }) // crumble
       mallet(note(step, 1), 0.27, pan, 0.012, 0.7)
@@ -253,9 +253,14 @@ export function playEvent(ev: GameEvent, pan = 0) {
 }
 
 /** A coin dropping into the purse. */
+let pour = 0
 export function coinSound() {
-  if (!ctx || muted || !every('coin', 0.035)) return
-  tone(note(10 + Math.floor(Math.random() * 3), 1.0) * vary(0.004), { dur: 0.09, vol: 0.07, pan: -0.8, hall: 0.2 })
+  if (!ctx || muted) return
+  // a stream of coins rings higher and higher
+  const since = now() - (last.get('coin') ?? -9)
+  if (!every('coin', 0.04)) return
+  pour = since < 0.25 ? Math.min(6, pour + 0.34) : 0
+  tone(note(9 + Math.floor(pour) + Math.floor(Math.random() * 2), 1) * vary(0.004), { dur: 0.09, vol: 0.075, pan: -0.8, hall: 0.2 })
   hiss('highpass', 7000, { dur: 0.015, vol: 0.03, pan: -0.8 })
 }
 

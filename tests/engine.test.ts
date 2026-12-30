@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DT, ENEMIES, ISLANDS, WAVES } from '../src/engine/data'
+import { DT, ENEMIES, ISLANDS, LIVES, WAVES } from '../src/engine/data'
 import { build, callWave, canBuild, createGame, dangerMap, routeFrom, sell, step, upgrade, earlyBonus, score, type Game } from '../src/engine/game'
 import { command } from '../src/engine/commander'
 import { loadRanks } from '../src/storage'
@@ -64,7 +64,7 @@ describe('building', () => {
     const start = g.gold
     build(g, 'bolt', 6, 4)
     upgrade(g, g.towers[0])
-    expect(g.gold).toBe(start - 95)
+    expect(g.gold).toBe(start - 80)
     sell(g, g.towers[0])
     expect(g.gold).toBe(start)
   })
@@ -74,7 +74,7 @@ describe('building', () => {
     const after = g.gold
     callWave(g)
     sell(g, g.towers[0])
-    expect(g.gold).toBe(after + 35)
+    expect(g.gold).toBe(after + 28)
   })
 })
 
@@ -92,6 +92,34 @@ describe('battle', () => {
       expect({ phase: g.phase, wave: g.wave, lives: g.lives > 0 }).toEqual({ phase: 'won', wave: WAVES.length, lives: true })
     })
   }
+  it('fills the road: slow crowds that fall in heaps', () => {
+    const g = createGame(0)
+    let crowd = 0, heap = 0
+    for (let i = 0; i < 20 * 60 / DT && (g.phase === 'build' || g.phase === 'wave'); i++) {
+      if (i % 20 === 0) command(g)
+      step(g)
+      crowd = Math.max(crowd, g.enemies.length)
+      heap = Math.max(heap, g.events.filter(e => e.type === 'death').length)
+      g.events.length = 0
+    }
+    expect(crowd).toBeGreaterThanOrEqual(35)
+    expect(heap).toBeGreaterThanOrEqual(4)
+    // nobody rushes from the rift to the beacon
+    expect(routeFrom(createGame(0), g.spawns[0]).length / ENEMIES.drifter.speed).toBeGreaterThan(17)
+  })
+  it('a blow says where it came from, so bodies fly the right way', () => {
+    const g = createGame(0)
+    build(g, 'mortar', 6, 4)
+    callWave(g)
+    const blows: { x: number; y: number; force: number }[] = []
+    while (g.phase === 'wave' && blows.length < 3) {
+      step(g)
+      for (const e of g.events) if (e.type === 'death') blows.push(e.from)
+      g.events.length = 0
+    }
+    expect(blows.length).toBeGreaterThan(0)
+    for (const b of blows) expect([b.force, Number.isFinite(b.x + b.y)]).toEqual([1, true])
+  })
   it('flyers ignore walls', () => {
     const g = createGame(0)
     g.wave = 2
@@ -176,6 +204,6 @@ describe('first lesson', () => {
       step(g)
       if (g.kills >= 2 && g.towers[0].level === 0) expect(upgrade(g, g.towers[0])).toBeNull()
     }
-    expect([g.phase, g.lives, g.towers[0].level]).toEqual(['build', 20, 1])
+    expect([g.phase, g.lives, g.towers[0].level]).toEqual(['build', LIVES, 1])
   })
 })

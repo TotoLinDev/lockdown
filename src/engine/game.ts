@@ -51,16 +51,19 @@ export interface Shot {
   target: number
 }
 
+/** where a blow came from, and how hard it throws: 1 lifts a creature off its feet */
+export interface Blow { x: number; y: number; force: number }
+
 export type GameEvent =
   | { type: 'build'; tower: Tower }
   | { type: 'upgrade'; tower: Tower }
   | { type: 'sell'; tower: Tower; refund: number }
   | { type: 'shot'; tower: Tower; x: number; y: number }
-  | { type: 'arc'; tower: Tower; points: { x: number; y: number; flies: boolean }[] }
+  | { type: 'arc'; tower: Tower; points: { id: number; x: number; y: number; flies: boolean }[] }
   | { type: 'pulse'; tower: Tower }
   | { type: 'explode'; x: number; y: number; radius: number }
-  | { type: 'hit'; x: number; y: number; flies: boolean }
-  | { type: 'death'; enemy: Enemy; bounty: number }
+  | { type: 'hit'; enemy: Enemy; from: Blow }
+  | { type: 'death'; enemy: Enemy; bounty: number; from: Blow }
   | { type: 'spawn'; enemy: Enemy }
   | { type: 'leak'; enemy: Enemy }
   | { type: 'waveStart'; wave: number; bonus: number }
@@ -319,7 +322,7 @@ function addEnemy(g: Game, kind: EnemyKind, x: number, y: number, next: number):
   return e
 }
 
-function damage(g: Game, e: Enemy, amount: number, pierce = false) {
+function damage(g: Game, e: Enemy, amount: number, from: Blow, pierce = false) {
   if (e.hp <= 0) return
   const def = ENEMIES[e.kind]
   e.hp -= pierce ? amount : Math.max(1, amount - def.armor)
@@ -327,7 +330,7 @@ function damage(g: Game, e: Enemy, amount: number, pierce = false) {
   g.kills++
   g.gold += def.bounty
   g.enemies.splice(g.enemies.indexOf(e), 1)
-  g.events.push({ type: 'death', enemy: e, bounty: def.bounty })
+  g.events.push({ type: 'death', enemy: e, bounty: def.bounty, from })
   if (def.splits) {
     for (let i = 0; i < def.splits; i++) {
       const spread = (i - (def.splits - 1) / 2) * 0.18
@@ -390,7 +393,7 @@ function fire(g: Game, t: Tower) {
     for (const e of targets) {
       e.slow = e.slowT > 0 ? Math.max(e.slow, s.slow!) : s.slow!
       e.slowT = s.cooldown + 0.15
-      damage(g, e, s.damage, true)
+      damage(g, e, s.damage, { x, y, force: 0.2 }, true)
     }
     g.events.push({ type: 'pulse', tower: t })
   } else if (t.kind === 'arc') {
@@ -406,8 +409,8 @@ function fire(g: Game, t: Tower) {
       if (!next) break
       chain.push(next)
     }
-    g.events.push({ type: 'arc', tower: t, points: chain.map(e => ({ x: e.x, y: e.y, flies: !!ENEMIES[e.kind].flies })) })
-    chain.forEach((e, i) => damage(g, e, s.damage * Math.pow(0.82, i), true))
+    g.events.push({ type: 'arc', tower: t, points: chain.map(e => ({ id: e.id, x: e.x, y: e.y, flies: !!ENEMIES[e.kind].flies })) })
+    chain.forEach((e, i) => damage(g, e, s.damage * Math.pow(0.82, i), { x, y, force: 0.35 }, true))
   } else {
     const mortar = t.kind === 'mortar'
     const dur = mortar ? 0.7 : Math.hypot(first.x - x, first.y - y) / 14
@@ -467,11 +470,12 @@ export function step(g: Game): void {
     if (shot.kind === 'mortar') {
       g.events.push({ type: 'explode', x: shot.x1, y: shot.y1, radius: shot.splash })
       for (const e of [...g.enemies]) {
-        if (!ENEMIES[e.kind].flies && Math.hypot(e.x - shot.x1, e.y - shot.y1) <= shot.splash) damage(g, e, shot.damage)
+        if (!ENEMIES[e.kind].flies && Math.hypot(e.x - shot.x1, e.y - shot.y1) <= shot.splash) damage(g, e, shot.damage, { x: shot.x1, y: shot.y1, force: 1 })
       }
     } else if (target) {
-      g.events.push({ type: 'hit', x: target.x, y: target.y, flies: !!ENEMIES[target.kind].flies })
-      damage(g, target, shot.damage)
+      const from = { x: shot.x0, y: shot.y0, force: 0.5 }
+      g.events.push({ type: 'hit', enemy: target, from })
+      damage(g, target, shot.damage, from)
     }
   }
   if (!g.queue.length && !g.enemies.length) {
@@ -491,8 +495,8 @@ export function step(g: Game): void {
 }
 
 export function score(g: Game): number {
-  const base = g.kills * 10
+  const base = g.kills * 4
   // buildings count at their resale value, so selling up at the end gains nothing
   const assets = g.towers.reduce((s, t) => s + sellValue(t), g.gold)
-  return g.phase === 'won' ? base + g.lives * 150 + assets * 2 + 1000 * (g.islandIndex + 1) : base
+  return g.phase === 'won' ? base + g.lives * 75 + assets * 2 + 1000 * (g.islandIndex + 1) : base
 }

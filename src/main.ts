@@ -40,6 +40,7 @@ let auto = false
 let aiUsed = false
 /** seconds of slow motion left after a boss falls */
 let slowmo = 0
+let lastHold = 0
 let shownGold = 0
 let acc = 0
 let lastFrame = 0
@@ -89,6 +90,7 @@ async function fillPhone() {
 
 /** Leaves room for whatever covers the picture on this screen and in this mode. */
 function fitView() {
+  placePurse()
   const wide = innerWidth > innerHeight * 1.3
   if (mode === 'menu') view.setInsets(20, 20, wide ? innerWidth * 0.3 : 0)
   else if (innerHeight <= 520) view.setInsets(42, 58)
@@ -318,32 +320,21 @@ function float(x: number, y: number, height: number, text: string, bad = false) 
   $('floats').appendChild(el)
 }
 
-/** Coins jump out and fly to the purse, which grows as they land. */
-function coins(x: number, y: number, count: number) {
-  if (still.matches) return coinSound()
-  const layer = $('floats')
-  const from = view.project(x, y, 0.6), purse = document.querySelector('.gold svg')!.getBoundingClientRect()
-  const tx = purse.left + purse.width / 2, ty = purse.top + purse.height / 2
-  for (let k = 0; k < count && layer.childElementCount < 70; k++) {
-    const el = document.createElement('i')
-    el.className = 'coin'
-    layer.appendChild(el)
-    const a = Math.random() * Math.PI * 2, out = 16 + Math.random() * 26
-    const hx = from.x + Math.cos(a) * out, hy = from.y - 24 + Math.sin(a) * out * 0.6
-    const put = (px: number, py: number, s: number) => `translate(${px}px,${py}px) scale(${s})`
-    const flight = el.animate([
-      { transform: put(from.x, from.y, 0.3), easing: 'cubic-bezier(.2,.9,.4,1)' },
-      { transform: put(hx, hy, 1.15), offset: 0.3, easing: 'cubic-bezier(.6,0,.85,.4)' },
-      { transform: put(tx, ty, 0.75) },
-    ], { duration: 620 + Math.random() * 160 + k * 35 })
-    flight.onfinish = () => {
-      el.remove()
-      if (mode !== 'play') return
-      coinSound()
-      document.querySelector('.gold')!.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 170, easing: 'ease-out' })
-    }
-    flight.oncancel = () => el.remove()
-  }
+/** The purse gives a little jump as coins drop in. */
+let jingled = 0
+function coinLanded() {
+  if (mode !== 'play') return
+  coinSound()
+  const now = performance.now()
+  if (now - jingled < 70) return
+  jingled = now
+  document.querySelector('.gold')!.animate([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 170, easing: 'ease-out' })
+}
+
+function placePurse() {
+  if (mode !== 'play') { view.purse = null; return }
+  const b = document.querySelector('.gold svg')!.getBoundingClientRect()
+  view.purse = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
 }
 
 /** Where on the screen something happens, -1 left to 1 right, for stereo. */
@@ -355,14 +346,19 @@ function side(ev: GameEvent): number {
 function react(events: GameEvent[]) {
   view.handle(events)
   if (mode === 'menu') return
+  // time catches its breath when one blow fells many
+  const felled = events.filter(ev => ev.type === 'death').length
+  if (felled >= 4 && !still.matches && performance.now() - lastHold > 1500) {
+    lastHold = performance.now()
+    slowmo = Math.max(slowmo, 0.13)
+  }
   for (const ev of events) {
     playEvent(ev, side(ev))
     feel(ev)
     if (ev.type === 'death') {
-      coins(ev.enemy.x, ev.enemy.y, ENEMIES[ev.enemy.kind].boss ? 14 : 1 + Math.round(ev.bounty / 8))
+      if (still.matches) coinSound()
       if (ENEMIES[ev.enemy.kind].boss) { if (!still.matches) slowmo = 0.9; float(ev.enemy.x, ev.enemy.y, 0.9, `+${ev.bounty}`) }
-    } else if (ev.type === 'sell') coins(ev.tower.c + 0.5, ev.tower.r + 0.5, 5)
-    else if (ev.type === 'leak') {
+    } else if (ev.type === 'leak') {
       float(game.core % game.w + 0.5, Math.floor(game.core / game.w) + 0.5, 3.3, `-${ENEMIES[ev.enemy.kind].leak}`, true)
       const flash = $('flash')
       flash.classList.remove('hit')
@@ -723,6 +719,7 @@ function boot() {
     $('fail').hidden = false
     return
   }
+  view.onCoin = coinLanded
   buildDock()
   bind()
   showMenu()

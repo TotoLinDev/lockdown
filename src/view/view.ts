@@ -5,7 +5,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { ENEMIES, TOWERS, type EnemyKind, type TowerKind } from '../engine/data'
-import { canBuild, routeFrom, type Game, type GameEvent, type Tower } from '../engine/game'
+import { canBuild, routeFrom, type Blow, type Enemy, type Game, type GameEvent, type Tower } from '../engine/game'
 import { BEACON_TIP } from './buildings'
 import { buildIsland, CITADEL, type Island } from './island'
 import { Pacer } from './pace'
@@ -15,7 +15,8 @@ import { prepareGrain } from './textures'
 import { animateEnemy, beaconModel, enemyModel, riftModel, towerModel, type EnemyModel, type TowerModel } from './models'
 import { Fx } from './fx'
 import { gust, moveAir } from './surface'
-import { box, ico, mat, mesh } from './kit'
+import { box, hash, ico, mat, mesh } from './kit'
+import { Batch } from './batch'
 
 export interface Cell { c: number; r: number }
 
@@ -82,7 +83,19 @@ const lens = {
 }
 
 interface TowerView extends TowerModel { level: number; recoil: number; age: number; dropped: boolean }
-interface EnemyView extends EnemyModel { bar: THREE.Group; fill: THREE.Mesh; lastHp: number; pop: number }
+/** `pop`: fades after a hit. `hop`: fades after a blast. `kx`, `kz`: which way it was knocked. */
+interface EnemyView extends EnemyModel { bar: THREE.Group; fill: THREE.Mesh; lastHp: number; pop: number; hop: number; kx: number; kz: number }
+/** a creature blown off its feet, breaking when it lands */
+interface Fallen { root: THREE.Group; kind: EnemyKind; vx: number; vy: number; vz: number; spin: number; age: number }
+
+/** Crowds walk side by side: everyone keeps their own place on the road. For looks only. */
+function lane(id: number, kind: EnemyKind): [number, number] {
+  const room = kind === 'tempest' ? 0 : kind === 'bulwark' ? 0.2 : 0.44
+  return [(hash(id, 1) - 0.5) * room, (hash(id, 2) - 0.5) * room]
+}
+
+const shell = () => mesh(ico, mat(0x2b2440, 0xff7a1f, 1.6), 0, 0, 0, 0.13)
+const arrow = () => mesh(box, mat(0xd8fff8, 0x31e6d0, 2.6), 0, 0, 0, 0.36, 0.045, 0.045, false)
 
 const ghostly = new Map<THREE.Material, THREE.Material>()
 /** The see-through twin of a material. Made once: a new one per move would rebuild its shader. */
@@ -122,6 +135,13 @@ export class View {
   private island: Island | null = null
   private world = new THREE.Group()
   private fx = new Fx()
+  /** creatures, towers and shots */
+  private batch = new Batch()
+  private fallen: Fallen[] = []
+  /** called for every coin that reaches the purse */
+  onCoin: () => void = () => {}
+  /** where the purse is on screen, or null when there is none */
+  purse: { x: number; y: number } | null = null
   private towers = new Map<number, TowerView>()
   private enemies = new Map<number, EnemyView>()
   private shots = new Map<number, THREE.Object3D>()
@@ -164,6 +184,7 @@ export class View {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
 
+    this.renderer.info.autoReset = false
     prepareGrain(this.renderer)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
@@ -180,12 +201,12 @@ export class View {
       this.scene.add(lamp)
     }
 
-    const arrow = new THREE.BufferGeometry()
-    arrow.setAttribute('position', new THREE.Float32BufferAttribute([
+    const chevron = new THREE.BufferGeometry()
+    chevron.setAttribute('position', new THREE.Float32BufferAttribute([
       0.17, 0, 0, -0.08, 0, -0.14, -0.02, 0, 0, 0.17, 0, 0, -0.02, 0, 0, -0.08, 0, 0.14,
     ], 3))
     const chevrons = (color: number, opacity: number) => {
-      const im = new THREE.InstancedMesh(arrow, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }), 500)
+      const im = new THREE.InstancedMesh(chevron, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }), 500)
       im.frustumCulled = false
       im.count = 0
       return im
@@ -218,12 +239,15 @@ export class View {
     this.island?.dispose()
     this.aiming = 0
     this.fx.dispose()
+    this.batch.dispose()
     this.dropGhost()
     this.world = new THREE.Group()
     this.towers.clear()
     this.enemies.clear()
     this.shots.clear()
+    this.fallen = []
     this.fx = new Fx()
+    this.fx.onCoin = () => this.onCoin()
     this.layoutKey = ''
     this.ghostKey = ''
     this.preview = []
@@ -249,7 +273,7 @@ export class View {
       this.world.add(rift.root)
       return rift
     })
-    this.world.add(this.island.root, this.beacon.root, this.fx.root, this.routeMesh, this.previewMesh, this.cursor, this.range)
+    this.world.add(this.island.root, this.beacon.root, this.fx.root, this.batch.root, this.routeMesh, this.previewMesh, this.cursor, this.range)
     this.scene.add(this.world)
     this.lamps.forEach(l => { l.intensity = 0 })
     if (this.pacer.newBattle()) this.applyRatio()
@@ -389,13 +413,14 @@ export class View {
     const all = new THREE.Group()
     for (const kind of Object.keys(TOWERS) as TowerKind[]) for (let level = 0; level < 3; level++) {
       const { root } = towerModel(kind, level)
-      all.add(root)
+      all.add(Batch.sample(root))
       if (level) continue
       const ghost = root.clone()
       ghost.traverse(o => { if (o instanceof THREE.Mesh) o.material = seeThrough(o.material as THREE.Material) })
       all.add(ghost)
     }
-    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) all.add(enemyModel(kind).root)
+    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) all.add(Batch.sample(enemyModel(kind).root))
+    all.add(Batch.sample(this.healthBar(false).bar), Batch.sample(this.healthBar(true).bar), Batch.sample(shell()), Batch.sample(arrow()))
     all.add(...this.fx.samples())
     // shaders differ between the screen and the buffer the scene is drawn into
     const before = this.renderer.getRenderTarget()
@@ -441,6 +466,8 @@ export class View {
 
   handle(events: GameEvent[]) {
     const g = this.game
+    const felled = events.filter(ev => ev.type === 'death').length
+    if (felled >= 3) this.shake = Math.max(this.shake, Math.min(0.24, 0.06 + felled * 0.03))
     for (const ev of events) {
       if (ev.type === 'upgrade') {
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
@@ -451,6 +478,7 @@ export class View {
       } else if (ev.type === 'sell') {
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
         this.fx.burst(p.x, 0.3, p.z, { count: 20, color: 0xffc65c, speed: 1.2, up: 2.4, life: 0.8 })
+        this.fx.spill(p.x, 0.3, p.z, Math.min(30, Math.ceil(ev.refund / 4)))
       } else if (ev.type === 'shot') {
         const view = this.towers.get(ev.tower.id)
         if (view) {
@@ -466,7 +494,7 @@ export class View {
       } else if (ev.type === 'arc') {
         const view = this.towers.get(ev.tower.id)
         const start = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5, (view?.tip ?? 1) * TOWER_SIZE)
-        this.fx.lightning([start, ...ev.points.map(p => this.at(p.x, p.y, p.flies ? 0.95 : 0.4))], 0xa487ff)
+        this.fx.lightning([start, ...ev.points.map(p => this.enemies.get(p.id)?.root.position.clone().setY(p.flies ? 0.95 : 0.4) ?? this.at(p.x, p.y, p.flies ? 0.95 : 0.4))])
       } else if (ev.type === 'pulse') {
         const s = TOWERS.frost.levels[ev.tower.level]
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
@@ -482,25 +510,21 @@ export class View {
         this.light(p.x, 0.9, p.z, 0xff9040, 34)
         gust(p.x, p.z, 1.1)
         this.shake = Math.max(this.shake, 0.09)
-      } else if (ev.type === 'hit') {
-        const p = this.at(ev.x, ev.y)
-        this.fx.burst(p.x, ev.flies ? 0.95 : 0.4, p.z, { count: 5, color: 0x8ffff0, speed: 1.2, life: 0.25, size: 0.1 })
-      } else if (ev.type === 'death') {
-        const p = this.at(ev.enemy.x, ev.enemy.y)
-        const boss = !!ENEMIES[ev.enemy.kind].boss
-        const small = ev.enemy.kind === 'mote' || ev.enemy.kind === 'skitter'
-        const y = ENEMIES[ev.enemy.kind].flies ? 1.2 : 0.4
-        this.fx.shatter(p.x, y, p.z, { count: boss ? 60 : small ? 6 : 11, color: BODY[ev.enemy.kind], size: boss ? 0.17 : small ? 0.055 : 0.085, speed: boss ? 4.2 : 2 })
-        this.fx.burst(p.x, y, p.z, { count: 1, color: 0xffb0d8, speed: 0, up: 0, life: 0.13, size: boss ? 5 : 1.15, gravity: 0, spread: 0 })
-        this.fx.burst(p.x, y, p.z, { count: boss ? 160 : 16, color: 0xff4d94, speed: boss ? 5 : 2.2, up: boss ? 5 : 2, life: boss ? 1.4 : 0.55, size: boss ? 0.26 : 0.15 })
-        this.fx.smoke(p.x, y, p.z, { count: boss ? 26 : 3, color: 0x4a3560, size: boss ? 1.7 : 0.5, life: boss ? 2 : 0.7, out: boss ? 2.6 : 0.6 })
-        gust(p.x, p.z, boss ? 2.4 : 0.35)
-        if (boss) {
-          this.fx.ring(p.x, 0.1, p.z, 4, 0xffb0d0, 0.9, 0.9)
-          this.light(p.x, 1.5, p.z, 0xff6ab0, 90)
-          this.shake = 0.4
-          this.punch = 1
+        // whoever lives through it is still thrown about
+        for (const e of g.enemies) {
+          const v = this.enemies.get(e.id), away = Math.hypot(e.x - ev.x, e.y - ev.y)
+          if (!v || ENEMIES[e.kind].flies || away > ev.radius) continue
+          v.hop = 1
+          this.knock(v, e.x - ev.x, e.y - ev.y)
         }
+      } else if (ev.type === 'hit') {
+        const v = this.enemies.get(ev.enemy.id), p = v?.root.position ?? this.at(ev.enemy.x, ev.enemy.y)
+        const y = ENEMIES[ev.enemy.kind].flies ? 0.95 : 0.4
+        this.fx.burst(p.x, y, p.z, { count: 7, color: 0x8ffff0, speed: 1.9, life: 0.25, size: 0.12 })
+        this.fx.burst(p.x, y, p.z, { count: 1, color: 0xe8fffb, speed: 0, up: 0, life: 0.09, size: 0.6, gravity: 0, spread: 0 })
+        if (v) this.knock(v, ev.enemy.x - ev.from.x, ev.enemy.y - ev.from.y)
+      } else if (ev.type === 'death') {
+        this.fall(ev.enemy, ev.bounty, ev.from)
       } else if (ev.type === 'spawn') {
         const p = this.at(ev.enemy.x, ev.enemy.y)
         this.fx.burst(p.x, 0.6, p.z, { count: 8, color: 0xff3d7f, speed: 1, up: 0.8, life: 0.5 })
@@ -525,6 +549,62 @@ export class View {
     }
   }
 
+  private knock(v: EnemyView, dx: number, dy: number) {
+    const far = Math.hypot(dx, dy) || 1
+    v.kx = dx / far
+    v.kz = dy / far
+  }
+
+  /** A creature dies: blasts throw it through the air, anything else breaks it where it stands. */
+  private fall(e: Enemy, bounty: number, from: Blow) {
+    const def = ENEMIES[e.kind], v = this.enemies.get(e.id)
+    const p = v?.root.position.clone() ?? this.at(e.x, e.y)
+    const y = def.flies ? 1.2 : 0.4
+    let dx = p.x + this.game.w / 2 - from.x, dz = p.z + this.game.h / 2 - from.y
+    const far = Math.hypot(dx, dz) || 1
+    dx /= far; dz /= far
+    this.fx.spill(p.x, y, p.z, def.boss ? 70 : Math.min(8, bounty), def.boss ? 2.6 : 1)
+    this.fx.burst(p.x, y, p.z, { count: 1, color: 0xffe2b0, speed: 0, up: 0, life: 0.13, size: def.boss ? 5 : 1.25, gravity: 0, spread: 0 })
+    if (def.boss) {
+      this.crumble(e.kind, p.x, y, p.z, 0, 0)
+      this.fx.burst(p.x, y, p.z, { count: 90, color: 0xffd166, speed: 4, up: 6, life: 1.5, size: 0.22 })
+      this.fx.ring(p.x, 0.1, p.z, 4, 0xffb0d0, 0.9, 0.9)
+      this.light(p.x, 1.5, p.z, 0xff6ab0, 90)
+      this.shake = 0.4
+      this.punch = 1
+    } else if (v && from.force >= 1 && !still.matches) {
+      v.root.remove(v.bar)
+      const out = 1.5 + Math.random() * 1.6
+      this.fallen.push({ root: v.root, kind: e.kind, vx: dx * out, vy: 3.6 + Math.random() * 2, vz: dz * out, spin: (Math.random() < 0.5 ? -1 : 1) * (8 + Math.random() * 9), age: 0 })
+    } else this.crumble(e.kind, p.x, y, p.z, dx * from.force * 5, dz * from.force * 5)
+    this.enemies.delete(e.id)
+  }
+
+  private crumble(kind: EnemyKind, x: number, y: number, z: number, dx: number, dz: number) {
+    const boss = !!ENEMIES[kind].boss, small = kind === 'mote' || kind === 'skitter'
+    this.fx.shatter(x, y, z, { count: boss ? 60 : small ? 6 : 11, color: BODY[kind], size: boss ? 0.17 : small ? 0.06 : 0.09, speed: boss ? 4.2 : 2, dx, dz })
+    this.fx.burst(x, y, z, { count: boss ? 160 : 16, color: 0xff4d94, speed: boss ? 5 : 2.4, up: boss ? 5 : 2.2, life: boss ? 1.4 : 0.55, size: boss ? 0.26 : 0.15 })
+    this.fx.smoke(x, y, z, { count: boss ? 26 : 3, color: 0x4a3560, size: boss ? 1.7 : 0.5, life: boss ? 2 : 0.7, out: boss ? 2.6 : 0.6 })
+    gust(x, z, boss ? 2.4 : 0.3)
+  }
+
+  private syncFallen(dt: number) {
+    this.fallen = this.fallen.filter(f => {
+      const p = f.root.position
+      f.age += dt
+      f.vy -= 14 * dt
+      p.x += f.vx * dt; p.y += f.vy * dt; p.z += f.vz * dt
+      f.root.rotation.z += f.spin * dt
+      f.root.rotation.x += f.spin * 0.6 * dt
+      if (p.y > 0.05 || f.vy > 0) {
+        this.batch.add(f.root, 1 + 3 * Math.exp(-f.age * 9))
+        return true
+      }
+      this.crumble(f.kind, p.x, 0.25, p.z, f.vx, f.vz)
+      return false
+    })
+  }
+
   private light(x: number, y: number, z: number, color: number, power: number) {
     if (this.flash.intensity > power) return
     this.flash.position.set(x, y, z)
@@ -542,11 +622,9 @@ export class View {
       let v = this.towers.get(t.id)
       if (!v || v.level !== t.level) {
         const fresh = !v
-        if (v) this.world.remove(v.root)
         v = { ...towerModel(t.kind, t.level, t.c + t.r * 3), level: t.level, recoil: 0, age: fresh ? 0 : 0.2, dropped: !fresh }
         v.root.position.copy(this.at(t.c + 0.5, t.r + 0.5))
         this.towers.set(t.id, v)
-        this.world.add(v.root)
       }
       const size = t.kind === 'wall' ? 1 : TOWER_SIZE
       v.age += dt
@@ -565,12 +643,9 @@ export class View {
       const settle = v.age < 1.2 && v.dropped ? Math.exp(-(v.age - 0.17) * 7) * Math.cos((v.age - 0.17) * 26) * 0.24 : 0
       v.root.scale.set(size * (1 + settle * 0.7), size * (1 - settle), size * (1 + settle * 0.7))
       this.aim(v, t, dt)
+      this.batch.add(v.root)
     }
-    for (const [id, v] of this.towers) {
-      if (alive.has(id)) continue
-      this.world.remove(v.root)
-      this.towers.delete(id)
-    }
+    for (const id of this.towers.keys()) if (!alive.has(id)) this.towers.delete(id)
     key ||= 'bare'
     if (key !== this.layoutKey) {
       const roads = g.spawns.map(s => routeFrom(g, s))
@@ -604,46 +679,57 @@ export class View {
       let v = this.enemies.get(e.id)
       if (!v) {
         const model = enemyModel(e.kind)
-        const bar = new THREE.Group()
-        const width = def.boss ? 1.4 : 0.56
-        const bg = new THREE.Mesh(this.barGeo, this.barBg)
-        bg.scale.set(width + 0.05, def.boss ? 0.16 : 0.11, 1)
-        bg.renderOrder = 10
-        const fill = new THREE.Mesh(this.barGeo, def.boss ? this.barBoss : this.barFg)
-        fill.renderOrder = 11
-        fill.userData.width = width
-        bar.add(bg, fill)
+        const { bar, fill } = this.healthBar(!!def.boss)
         bar.position.y = model.height
         model.root.add(bar)
-        model.root.scale.setScalar(def.boss ? 1.15 : ENEMY_SIZE)
+        model.root.scale.setScalar(def.boss ? 1.3 : ENEMY_SIZE)
         model.body.rotation.y = -e.heading
-        v = { ...model, bar, fill, lastHp: e.hp, pop: 0 }
+        v = { ...model, bar, fill, lastHp: e.hp, pop: 0, hop: 0, kx: 0, kz: 0 }
         this.enemies.set(e.id, v)
-        this.world.add(v.root)
       }
-      v.root.position.copy(this.at(e.x, e.y))
+      const [ox, oz] = lane(e.id, e.kind)
+      const p = v.root.position.copy(this.at(e.x + ox, e.y + oz))
       const diff = Math.atan2(Math.sin(-e.heading - v.body.rotation.y), Math.cos(-e.heading - v.body.rotation.y))
       v.body.rotation.y += diff * Math.min(1, dt * 10)
-      if (e.hp < v.lastHp - 1) v.pop = 1
+      // the bigger the bite, the brighter the flash
+      if (e.hp < v.lastHp - 1) v.pop = Math.max(v.pop, Math.min(1, 0.3 + (v.lastHp - e.hp) / e.maxHp * 2))
       v.lastHp = e.hp
-      v.pop = Math.max(0, v.pop - dt * 8)
-      v.body.scale.setScalar(1 + v.pop * 0.14)
+      v.pop = Math.max(0, v.pop - dt * 6)
+      v.hop = Math.max(0, v.hop - dt * 2.8)
+      const push = (v.pop * v.pop * 0.12 + Math.sin(v.hop * Math.PI) * 0.1) * (def.boss ? 0.2 : 1)
+      p.x += v.kx * push
+      p.z += v.kz * push
+      p.y = Math.sin(v.hop * Math.PI) * (def.boss ? 0.04 : 0.34)
+      // squash on impact
+      v.body.scale.set(1 + v.pop * 0.2, 1 - v.pop * 0.14, 1 + v.pop * 0.2)
       animateEnemy(e.kind, v, this.t * (e.slowT > 0 ? 0.5 : 1), e.id)
       if (e.slowT > 0 && Math.random() < dt * 7) {
         this.fx.burst(v.root.position.x, 0.4, v.root.position.z, { count: 1, color: 0x9ffaff, speed: 0.3, up: 0.4, life: 0.6, gravity: 0, size: 0.11 })
       }
       const k = Math.max(0, e.hp / e.maxHp)
-      v.bar.visible = k < 0.999 || !!def.boss
+      // small ones fall in a blow or two; bars on all of them would bury the crowd
+      v.bar.visible = !!def.boss || k < 0.999 && def.hp >= 60
       v.bar.quaternion.copy(this.camera.quaternion)
       const width = v.fill.userData.width as number
       v.fill.scale.set(Math.max(0.001, width * k), def.boss ? 0.1 : 0.065, 1)
       v.fill.position.x = -width * (1 - k) / 2
+      this.batch.add(v.body, 1 + v.pop * 3.5)
+      if (v.bar.visible) this.batch.add(v.bar)
     }
-    for (const [id, v] of this.enemies) {
-      if (alive.has(id)) continue
-      this.world.remove(v.root)
-      this.enemies.delete(id)
-    }
+    for (const id of this.enemies.keys()) if (!alive.has(id)) this.enemies.delete(id)
+  }
+
+  private healthBar(boss: boolean) {
+    const bar = new THREE.Group(), width = boss ? 1.4 : 0.56
+    const bg = new THREE.Mesh(this.barGeo, this.barBg)
+    bg.scale.set(width + 0.05, boss ? 0.16 : 0.11, 1)
+    bg.renderOrder = 10
+    const fill = new THREE.Mesh(this.barGeo, boss ? this.barBoss : this.barFg)
+    fill.renderOrder = 11
+    fill.userData.width = width
+    fill.scale.set(width, boss ? 0.1 : 0.065, 1)
+    bar.add(bg, fill)
+    return { bar, fill }
   }
 
   private syncShots() {
@@ -652,29 +738,26 @@ export class View {
       alive.add(s.id)
       let o = this.shots.get(s.id)
       if (!o) {
-        o = s.kind === 'mortar'
-          ? mesh(ico, mat(0x2b2440, 0xff7a1f, 1.6), 0, 0, 0, 0.13)
-          : mesh(box, mat(0xd8fff8, 0x31e6d0, 2.6), 0, 0, 0, 0.36, 0.045, 0.045, false)
+        o = s.kind === 'mortar' ? shell() : arrow()
         const from = this.game.at[Math.floor(s.y0) * this.game.w + Math.floor(s.x0)]
         o.userData.from = (from && this.towers.get(from.id)?.tip || 0.8) * TOWER_SIZE
         this.shots.set(s.id, o)
-        this.world.add(o)
       }
       const p = Math.min(1, s.t / s.dur)
-      const x = s.x0 + (s.x1 - s.x0) * p, y = s.y0 + (s.y1 - s.y0) * p
+      // creatures are drawn in their own lane, so that is where the arrow goes
+      const prey = s.kind === 'bolt' ? this.enemies.get(s.target)?.root.position : null
+      const tx = prey ? prey.x + this.game.w / 2 : s.x1, ty = prey ? prey.z + this.game.h / 2 : s.y1
+      const x = s.x0 + (tx - s.x0) * p, y = s.y0 + (ty - s.y0) * p
       const from = o.userData.from as number
       const height = s.kind === 'mortar' ? from * (1 - p) + 0.1 + Math.sin(p * Math.PI) * 1.9 : from + (0.4 - from) * p
       o.position.copy(this.at(x, y, height))
-      o.rotation.y = -Math.atan2(s.y1 - s.y0, s.x1 - s.x0)
+      o.rotation.y = -Math.atan2(ty - s.y0, tx - s.x0)
+      this.batch.add(o)
       if (s.kind === 'mortar' && Math.random() < 0.7) {
         this.fx.burst(o.position.x, o.position.y, o.position.z, { count: 1, color: 0xff8a2a, speed: 0.1, up: 0.1, life: 0.3, gravity: 0, size: 0.12 })
       }
     }
-    for (const [id, o] of this.shots) {
-      if (alive.has(id)) continue
-      this.world.remove(o)
-      this.shots.delete(id)
-    }
+    for (const id of this.shots.keys()) if (!alive.has(id)) this.shots.delete(id)
   }
 
   private lights() {
@@ -715,9 +798,15 @@ export class View {
     this.keepPace()
     this.t += dt
     const g = this.game
+    this.batch.begin()
     this.syncTowers(dt)
     this.syncEnemies(dt)
+    this.syncFallen(dt)
     this.syncShots()
+    this.batch.end()
+    // the purse sits on the glass, in front of everything
+    this.fx.purse = !this.purse || still.matches ? null : (this.fx.purse ?? new THREE.Vector3())
+      .set(this.purse.x / this.canvas.clientWidth * 2 - 1, 1 - this.purse.y / this.canvas.clientHeight * 2, -0.8).unproject(this.camera)
     this.island!.animate(this.t, dt)
     const grid = this.island!.terrain.grid
     grid.value += (this.aiming - grid.value) * Math.min(1, dt * 8)
@@ -758,7 +847,11 @@ export class View {
       next.scale.setScalar(0.001)
       this.world.add(next)
     }
+    this.renderer.info.reset()
     this.composer.render(dt)
-    if (next) this.world.remove(next)
+    if (next) {
+      this.world.remove(next)
+      next.traverse(o => { if (o instanceof THREE.InstancedMesh) o.dispose() })
+    }
   }
 }

@@ -29,7 +29,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     levels: [{ range: 0, cooldown: 0, damage: 0 }],
   },
   bolt: {
-    name: 'Ballista', cost: [50, 45, 80], air: true, blurb: 'Quick shots at one target',
+    name: 'Ballista', cost: [40, 40, 75], air: true, blurb: 'Quick shots at one target',
     levels: [
       { range: 2.9, cooldown: 0.55, damage: 10 },
       { range: 3.2, cooldown: 0.48, damage: 16 },
@@ -37,7 +37,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   mortar: {
-    name: 'Mortar', cost: [90, 80, 140], air: false, blurb: 'Hits groups. Cannot reach flyers',
+    name: 'Mortar', cost: [75, 70, 130], air: false, blurb: 'Hits groups. Cannot reach flyers',
     levels: [
       { range: 3.6, cooldown: 1.8, damage: 26, splash: 1.1 },
       { range: 3.9, cooldown: 1.6, damage: 46, splash: 1.25 },
@@ -45,7 +45,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   arc: {
-    name: 'Arc Spire', cost: [110, 95, 165], air: true, blurb: 'Jumps between targets. Ignores armor',
+    name: 'Arc Spire', cost: [90, 85, 150], air: true, blurb: 'Jumps between targets. Ignores armor',
     levels: [
       { range: 2.6, cooldown: 1.0, damage: 14, chain: 3 },
       { range: 2.8, cooldown: 0.9, damage: 23, chain: 4 },
@@ -53,7 +53,7 @@ export const TOWERS: Record<TowerKind, TowerDef> = {
     ],
   },
   frost: {
-    name: 'Rime Obelisk', cost: [70, 60, 100], air: true, blurb: 'Slows everything around it',
+    name: 'Rime Obelisk', cost: [60, 55, 95], air: true, blurb: 'Slows everything around it',
     levels: [
       { range: 2.0, cooldown: 0.8, damage: 3, slow: 0.4 },
       { range: 2.3, cooldown: 0.8, damage: 6, slow: 0.5 },
@@ -82,15 +82,16 @@ export interface EnemyDef {
   trait: string
 }
 
+// Many, slow and frail: a road full of creatures that fall in heaps.
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  drifter: { name: 'Drifter', hp: 46, speed: 1.3, armor: 0, bounty: 5, leak: 1, trait: 'Walks the safest road' },
-  skitter: { name: 'Skitter', hp: 30, speed: 2.3, armor: 0, bounty: 4, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
-  bulwark: { name: 'Bulwark', hp: 170, speed: 0.85, armor: 4, bounty: 12, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
-  splitter: { name: 'Splitter', hp: 95, speed: 1.1, armor: 0, bounty: 8, leak: 2, splits: 3, trait: 'Breaks into motes. A Mortar hits them all' },
-  mote: { name: 'Mote', hp: 18, speed: 1.8, armor: 0, bounty: 2, leak: 1, trait: 'Small and quick' },
-  gale: { name: 'Gale Ray', hp: 55, speed: 1.4, armor: 0, bounty: 7, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
-  mender: { name: 'Mender', hp: 90, speed: 1.1, armor: 0, bounty: 11, leak: 1, heals: 9, trait: 'Heals the creatures around it' },
-  tempest: { name: 'Tempest', hp: 720, speed: 0.65, armor: 4, bounty: 90, leak: 10, boss: true, trait: 'Boss. Costs 10 health if it gets in' },
+  drifter: { name: 'Drifter', hp: 26, speed: 0.9, armor: 0, bounty: 3, leak: 1, trait: 'Walks the safest road' },
+  skitter: { name: 'Skitter', hp: 18, speed: 1.55, armor: 0, bounty: 2, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
+  bulwark: { name: 'Bulwark', hp: 115, speed: 0.6, armor: 3, bounty: 8, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
+  splitter: { name: 'Splitter', hp: 60, speed: 0.78, armor: 0, bounty: 5, leak: 2, splits: 4, trait: 'Breaks into motes. A Mortar hits them all' },
+  mote: { name: 'Mote', hp: 10, speed: 1.2, armor: 0, bounty: 1, leak: 1, trait: 'Small and quick' },
+  gale: { name: 'Gale Ray', hp: 32, speed: 1, armor: 0, bounty: 4, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
+  mender: { name: 'Mender', hp: 60, speed: 0.78, armor: 0, bounty: 7, leak: 1, heals: 5, trait: 'Heals the creatures around it' },
+  tempest: { name: 'Tempest', hp: 1000, speed: 0.48, armor: 3, bounty: 110, leak: 20, boss: true, trait: 'Boss. Costs 20 health if it gets in' },
 }
 
 export interface Group {
@@ -101,14 +102,14 @@ export interface Group {
 }
 
 export const WAVES: Group[][] = [
-  [{ kind: 'drifter', count: 8, gap: 0.9 }],
-  [{ kind: 'drifter', count: 8, gap: 0.8 }, { kind: 'skitter', count: 6, gap: 0.5, delay: 4 }],
-  [{ kind: 'bulwark', count: 3, gap: 2.2 }, { kind: 'drifter', count: 10, gap: 0.7, delay: 2 }, { kind: 'gale', count: 3, gap: 1.2, delay: 6 }],
-  [{ kind: 'skitter', count: 10, gap: 0.4 }, { kind: 'tempest', count: 1, gap: 1, delay: 5 }],
-  [{ kind: 'splitter', count: 6, gap: 1.3 }, { kind: 'gale', count: 7, gap: 0.8, delay: 4 }],
-  [{ kind: 'bulwark', count: 6, gap: 1.5 }, { kind: 'mender', count: 3, gap: 2.5, delay: 2 }, { kind: 'skitter', count: 12, gap: 0.35, delay: 8 }],
-  [{ kind: 'drifter', count: 18, gap: 0.4 }, { kind: 'splitter', count: 6, gap: 1.2, delay: 3 }, { kind: 'gale', count: 8, gap: 0.7, delay: 7 }, { kind: 'mender', count: 3, gap: 2, delay: 5 }],
-  [{ kind: 'bulwark', count: 6, gap: 1.2 }, { kind: 'mender', count: 4, gap: 1.6, delay: 3 }, { kind: 'tempest', count: 2, gap: 9, delay: 5 }, { kind: 'gale', count: 8, gap: 0.6, delay: 10 }],
+  [{ kind: 'drifter', count: 16, gap: 0.7 }],
+  [{ kind: 'drifter', count: 16, gap: 0.55 }, { kind: 'skitter', count: 14, gap: 0.3, delay: 5 }],
+  [{ kind: 'bulwark', count: 6, gap: 2 }, { kind: 'drifter', count: 22, gap: 0.45, delay: 2 }, { kind: 'gale', count: 7, gap: 0.8, delay: 7 }],
+  [{ kind: 'skitter', count: 26, gap: 0.28 }, { kind: 'drifter', count: 14, gap: 0.5, delay: 6 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
+  [{ kind: 'splitter', count: 16, gap: 0.75 }, { kind: 'gale', count: 16, gap: 0.5, delay: 5 }, { kind: 'skitter', count: 24, gap: 0.3, delay: 12 }],
+  [{ kind: 'bulwark', count: 15, gap: 0.95 }, { kind: 'mender', count: 7, gap: 1.6, delay: 2 }, { kind: 'skitter', count: 38, gap: 0.25, delay: 8 }],
+  [{ kind: 'drifter', count: 56, gap: 0.22 }, { kind: 'splitter', count: 15, gap: 0.75, delay: 4 }, { kind: 'gale', count: 20, gap: 0.5, delay: 9 }, { kind: 'mender', count: 6, gap: 1.6, delay: 6 }],
+  [{ kind: 'bulwark', count: 16, gap: 0.8 }, { kind: 'drifter', count: 44, gap: 0.25, delay: 4 }, { kind: 'mender', count: 8, gap: 1.3, delay: 4 }, { kind: 'tempest', count: 2, gap: 10, delay: 6 }, { kind: 'gale', count: 20, gap: 0.4, delay: 12 }],
 ]
 
 export type Biome = 'dawn' | 'amber' | 'storm'
@@ -124,7 +125,7 @@ export interface Island {
 
 export const ISLANDS: Island[] = [
   {
-    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 240,
+    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 300,
     map: [
       '    ....TT....   ',
       '  T.....##.....  ',
@@ -140,7 +141,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 260,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 330,
     map: [
       '..T......        ',
       'S.........T      ',
@@ -156,7 +157,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 280,
+    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 360,
     map: [
       '  .....T.....    ',
       'S.......#......  ',
@@ -173,6 +174,6 @@ export const ISLANDS: Island[] = [
   },
 ]
 
-export const LIVES = 20
+export const LIVES = 40
 export const FIRST_BUILD_TIME = 30
 export const BUILD_TIME = 16
