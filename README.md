@@ -1,5 +1,7 @@
 # Lockdown: Skyhold
 
+**Play it now: https://totolindev.github.io/lockdown/** (desktop browser with mouse)
+
 A 3D isometric tower defense for a walk-up event booth, built for the
 Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
 
