@@ -257,12 +257,4 @@ function resetIdle() {
 addEventListener('click', () => { if (!$('result').hidden) resetIdle() }, true)
 addEventListener('keydown', () => { if (!$('result').hidden) resetIdle() }, true)
 
-/* prototype review shortcuts: 1/2/3 screens, e = simulated failure */
-addEventListener('keydown', e => {
-  if (e.key === '1') { pending = 'start'; go('loading') }
-  if (e.key === '2' && !playRAF) { pending = 'plan'; go('loading') }
-  if (e.key === '3' && result) go('result')
-  if (e.key === 'e') toast('Connection lost — scores unavailable', true, true)
-})
-
 go('start')
