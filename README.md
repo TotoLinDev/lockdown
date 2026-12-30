@@ -2,6 +2,8 @@
 
 **Play it now: https://totolindev.github.io/lockdown/** (best on a computer with a mouse; also runs on a phone held sideways)
 
+![Dawn Reach under attack](docs/dawn.jpg)
+
 A 3D isometric tower defense for a walk-up event booth, built for the
 Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
 
@@ -9,6 +11,10 @@ Creatures pour out of a rift and march on your beacon across a floating island.
 They do not follow a fixed track: **they take the road that is under the least
 fire.** Every tower and wall you place redraws that road, and a dotted line shows
 the new one before you commit.
+
+| Amber Shelf | Storm Crown |
+|---|---|
+| ![Amber Shelf](docs/amber.jpg) | ![Storm Crown](docs/storm.jpg) |
 
 ## Play
 
@@ -37,7 +43,8 @@ the new one before you commit.
 
 ## Controls
 
-Mouse to pick and place. Keyboard shortcuts:
+Mouse to pick and place. On a touch screen, hold to see the building and the new
+road, lift to build. Keyboard shortcuts:
 
 | Key | Action |
 |---|---|
@@ -55,6 +62,16 @@ placed, and 70% afterwards. Walls cannot be sold while a wave is running.
 Pausing during a build phase gives up that wave's early-call bonus, and runs
 that used the AI commander are not entered on the leaderboard.
 
+## At a booth
+
+- One link in a full-screen browser is the whole setup; no server or account
+- Nobody playing: the menu shows the AI defending the chosen island
+- Walked away: an unfinished game returns to the menu after two minutes, a score
+  screen after 30 seconds, and the next visitor gets the lesson again
+- A visitor learns the game inside the battle they then play
+- Once loaded, it no longer needs the network
+- The top scores live in that browser; clearing the site's data resets them
+
 ## Run it
 
 Requires Node.js 18 or newer and a browser with WebGL 2.
@@ -62,10 +79,13 @@ Requires Node.js 18 or newer and a browser with WebGL 2.
 ```bash
 npm install
 npm run dev      # development server
-npm test         # engine tests
+npm test         # unit tests
 npm run build    # production build in dist/
 npm run preview  # serve the production build
 ```
+
+WebStorm picks up two shared run configurations from `.run/`: **Play** starts
+the game, **Unit tests** runs the tests.
 
 ## How it works
 
@@ -81,8 +101,9 @@ npm run preview  # serve the production build
   real game that simply carries on when the lesson ends.
 - `src/audio.ts` synthesizes every sound and the music with the Web Audio API. There are no
   image, model or audio files in the game.
-- `tests/engine.test.ts` covers pathing, building rules, gold, determinism and
-  checks that the AI commander can clear every island while an empty field loses.
+- `tests/` covers pathing, building rules, gold, determinism, the lesson and the
+  vibration rules, and checks that the AI commander can clear every island while
+  an empty field loses.
 
 The development log is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
@@ -91,6 +112,8 @@ The development log is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 - Gameplay inspired by [Cinderwatch](https://github.com/kevintngo/cinderwatch)
   by kevintngo (MIT). No code, art or other assets were copied.
 - 3D rendering: [three.js](https://threejs.org/) (MIT).
+- Typeface: [Jost](https://github.com/indestructible-type/Jost) (SIL Open Font
+  License, `src/fonts/OFL.txt`).
 
 ## License
 

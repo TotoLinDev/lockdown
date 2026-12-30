@@ -1,4 +1,4 @@
-/** Gives plain materials a real-looking surface: grain, cracks, moss and bumps instead of flat colour. */
+/** Gives plain materials a real-looking surface: grain, cracks, moss and bumps instead of flat color. */
 import * as THREE from 'three'
 import { grainMap } from './textures'
 
@@ -13,7 +13,7 @@ export function gust(x: number, z: number, strength: number) {
 }
 export function moveAir(dt: number) { for (const g of gusts.value) g.z += dt }
 
-/** Push of all shock waves at a spot, away from their centres. */
+/** Push of all shock waves at a spot, away from their centers. */
 export const GUST = `
   uniform vec4 gusts[5];
   vec2 gustAt(vec2 at) {

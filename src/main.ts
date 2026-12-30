@@ -45,6 +45,9 @@ let acc = 0
 let lastFrame = 0
 let thinkT = 0
 let idle = 0
+/** until then the map ignores presses: the second half of a double click must not buy a tower */
+let settled = 0
+const settle = () => { settled = performance.now() + 400 }
 let endDelay = -1
 let bannerT = 0
 let toastTimer = 0
@@ -59,12 +62,29 @@ const TAUGHT = 'lockdown.skyhold.taught'
 
 function load(islandIndex: number) {
   game = createGame(islandIndex)
+  shownGold = game.gold
   view.load(game)
   selected = null
   hovered = null
   upNext.length = 0
   acc = 0
   endDelay = -1
+}
+
+const touch = matchMedia('(pointer: coarse)')
+/** the visitor asked their system for less movement */
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+/** a phone held upright shows a turn sign, and the battle waits for it */
+const upright = matchMedia('(orientation: portrait) and (max-width: 600px)')
+
+/** Phones are short on height, so there the browser's own bars go away while playing. */
+async function fillPhone() {
+  if (!touch.matches || document.fullscreenElement) return
+  try {
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    // only some browsers let a page hold the screen sideways
+    await (screen.orientation as ScreenOrientation & { lock?: (to: string) => Promise<void> }).lock?.('landscape')
+  } catch { /* the game works without it */ }
 }
 
 /** Leaves room for whatever covers the picture on this screen and in this mode. */
@@ -109,6 +129,7 @@ function startGame(islandIndex: number, teach = false) {
   $('menu').hidden = true
   $('end').hidden = true
   $('hud').hidden = false
+  settle()
   fitView()
   load(islandIndex)
   syncButtons()
@@ -138,7 +159,7 @@ function setLesson(i: number) {
 }
 
 function endLesson() {
-  if (lesson >= 0) writeFlag(TAUGHT, true)
+  if (lesson >= 0) { writeFlag(TAUGHT, true); settle() }
   lesson = -1
   // the player starts in charge, at normal pace
   auto = false
@@ -299,6 +320,7 @@ function float(x: number, y: number, height: number, text: string, bad = false) 
 
 /** Coins jump out and fly to the purse, which grows as they land. */
 function coins(x: number, y: number, count: number) {
+  if (still.matches) return coinSound()
   const layer = $('floats')
   const from = view.project(x, y, 0.6), purse = document.querySelector('.gold svg')!.getBoundingClientRect()
   const tx = purse.left + purse.width / 2, ty = purse.top + purse.height / 2
@@ -338,7 +360,7 @@ function react(events: GameEvent[]) {
     feel(ev)
     if (ev.type === 'death') {
       coins(ev.enemy.x, ev.enemy.y, ENEMIES[ev.enemy.kind].boss ? 14 : 1 + Math.round(ev.bounty / 8))
-      if (ENEMIES[ev.enemy.kind].boss) { slowmo = 0.9; float(ev.enemy.x, ev.enemy.y, 0.9, `+${ev.bounty}`) }
+      if (ENEMIES[ev.enemy.kind].boss) { if (!still.matches) slowmo = 0.9; float(ev.enemy.x, ev.enemy.y, 0.9, `+${ev.bounty}`) }
     } else if (ev.type === 'sell') coins(ev.tower.c + 0.5, ev.tower.r + 0.5, 5)
     else if (ev.type === 'leak') {
       float(game.core % game.w + 0.5, Math.floor(game.core / game.w) + 0.5, 3.3, `-${ENEMIES[ev.enemy.kind].leak}`, true)
@@ -390,11 +412,11 @@ function syncButtons() {
 }
 
 let incomingKey = ''
-function updateHud() {
+function updateHud(dt: number) {
   $('lives').textContent = String(game.lives)
   // the purse counts up and down instead of jumping
   const gap = game.gold - shownGold
-  shownGold = Math.abs(gap) < 1 ? game.gold : shownGold + Math.sign(gap) * Math.max(1, Math.abs(gap) * 0.16)
+  shownGold = Math.abs(gap) < 1 ? game.gold : shownGold + Math.sign(gap) * Math.max(1, Math.abs(gap) * (1 - Math.exp(-dt * 10)))
   $('gold').textContent = String(Math.round(shownGold))
   const building = game.phase === 'build'
   const shown = building ? game.wave + 1 : game.wave
@@ -522,18 +544,43 @@ function shake() {
 
 function bind() {
   const canvas = $<HTMLCanvasElement>('scene')
-  canvas.addEventListener('pointermove', e => { hovered = mode === 'play' ? view.pick(e.clientX, e.clientY) : null })
-  canvas.addEventListener('pointerleave', () => { hovered = null })
-  canvas.addEventListener('pointerdown', e => {
-    if (e.button === 2) { if (lesson < 0) pickKind(null); return }
-    const cell = view.pick(e.clientX, e.clientY)
+  const at = (e: PointerEvent) => mode === 'play' ? view.pick(e.clientX, e.clientY) : null
+  const press = (cell: Cell | null) => {
+    if (performance.now() < settled) return
     if (cell) clickCell(cell)
     else if (lesson < 0) selected = null
+  }
+  // A finger covers what it touches and cannot hover, so on touch screens the
+  // building shows while the finger is down and is placed when it lifts.
+  let finger = -1
+  canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'touch' || e.pointerId === finger) hovered = at(e) })
+  canvas.addEventListener('pointerleave', () => { hovered = null })
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch') {
+      // a second finger means zooming or an accident, not a building
+      finger = e.isPrimary && performance.now() >= settled ? e.pointerId : -1
+      hovered = finger < 0 ? null : at(e)
+    } else if (e.button === 2) { if (lesson < 0) pickKind(null) }
+    else if (e.button === 0) press(at(e))
   })
+  canvas.addEventListener('pointerup', e => {
+    if (e.pointerType !== 'touch') return
+    if (e.pointerId === finger) press(at(e))
+    finger = -1
+    hovered = null
+  })
+  canvas.addEventListener('pointercancel', () => { finger = -1; hovered = null })
+  // everything baked on the graphics chip is gone when it resets, so start afresh
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault()
+    gone = true
+    setTimeout(() => location.reload(), 4000)
+  })
+  canvas.addEventListener('webglcontextrestored', () => location.reload())
   canvas.addEventListener('contextmenu', e => e.preventDefault())
 
-  $('play').onclick = () => startGame(islandChoice, islandChoice === 0 && !readFlag(TAUGHT))
-  $('learn').onclick = () => { islandChoice = 0; startGame(0, true) }
+  $('play').onclick = () => { void fillPhone(); startGame(islandChoice, islandChoice === 0 && !readFlag(TAUGHT)) }
+  $('learn').onclick = () => { void fillPhone(); islandChoice = 0; startGame(0, true) }
   $('next').onclick = nextLesson
   $('skip').onclick = endLesson
   $('call').onclick = doCall
@@ -545,7 +592,7 @@ function bind() {
   $('mute').onclick = mute
   $('shake').onclick = shake
   // only something held in the hand has a use for this button
-  $('shake').hidden = !matchMedia('(pointer: coarse)').matches
+  $('shake').hidden = !touch.matches
   $('quit').onclick = showMenu
   $('home').onclick = showMenu
   $('again').onclick = () => {
@@ -578,12 +625,17 @@ function bind() {
     // typing initials must never trigger a shortcut
     if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey) return
     const key = e.key.toLowerCase()
+    if (e.repeat) {
+      // holding a key must not buy, skip or switch anything twice
+      if (key === ' ' || key === 'tab') e.preventDefault()
+      return
+    }
     if (key === 'm') return mute()
     if (mode !== 'play') return
     const n = Number(key)
     if (lesson >= 0 && STEPS[lesson].next && (key === ' ' || key === 'enter')) {
       e.preventDefault()
-      if (!e.repeat) nextLesson()
+      nextLesson()
       return
     }
     if (n >= 1 && n <= KINDS.length) { if (guard({ kind: KINDS[n - 1] })) pickKind(KINDS[n - 1]) }
@@ -593,7 +645,7 @@ function bind() {
     else if (key === 'c') toggleAuto()
     else if (key === 'p') togglePause()
     else if (key === 'escape') { selected = null; kind = null }
-    else if (key === ' ') { e.preventDefault(); if (!e.repeat) doCall() }
+    else if (key === ' ') { e.preventDefault(); doCall() }
     else if (key === 'tab') { e.preventDefault(); cycleSpeed() }
   })
   addEventListener('resize', fitView)
@@ -604,7 +656,7 @@ function bind() {
 function tick(dt: number, draw = true) {
   slowmo = Math.max(0, slowmo - dt)
   breathe(mode === 'menu' ? ISLANDS[islandChoice].biome : game.island.biome)
-  if (!paused && (lesson < 0 || STEPS[lesson].live && game.phase === 'wave')) {
+  if (!paused && !upright.matches && (lesson < 0 || STEPS[lesson].live && (game.phase === 'wave' || auto))) {
     acc += dt * speed * (slowmo > 0 ? 0.3 : 1)
     while (acc >= DT) {
       acc -= DT
@@ -627,13 +679,14 @@ function tick(dt: number, draw = true) {
   if (toastTimer > 0 && (toastTimer -= dt) <= 0) $('toast').hidden = true
   // a booth game must reset itself for the next visitor
   idle += dt
-  if ((mode === 'end' && idle > 30) || (mode === 'play' && (!auto || paused) && idle > 120)) {
+  if ((mode === 'end' && idle > 30) || (mode === 'play' && (!auto || paused || lesson >= 0) && idle > 120)) {
     islandChoice = 0 // the next visitor starts at the beginning, lesson included
     writeFlag(TAUGHT, false)
     showMenu()
   }
 
-  if (mode === 'play') updateHud()
+  if (mode === 'play') updateHud(dt)
+  if (lesson >= 0 && (game.phase === 'won' || game.phase === 'lost')) endLesson()
   if (lesson >= 0) {
     if (STEPS[lesson].done?.(game, kind, selected, { speed, auto })) nextLesson()
     else placeLesson()
@@ -652,7 +705,11 @@ function tick(dt: number, draw = true) {
   view.render(dt * (slowmo > 0 ? 0.45 : 1))
 }
 
+/** the graphics chip was reset; the page is about to reload */
+let gone = false
+
 function frame(now: number) {
+  if (gone) return
   const dt = Math.min((now - lastFrame) / 1000, 0.1)
   lastFrame = now
   tick(Math.max(0, dt))

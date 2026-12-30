@@ -1,5 +1,6 @@
 /** Particles, smoke, rubble, lightning and shock rings. */
 import * as THREE from 'three'
+import { shared } from './kit'
 import { grainMap } from './textures'
 
 const MAX = 2600
@@ -25,6 +26,30 @@ export interface Burst {
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number }
 interface Chunk extends Puff { rx: number; ry: number; spin: number }
+
+// Rings and lightning come and go all the time. Their shapes and materials stay, because
+// throwing away the last material of a kind also throws away its shader.
+const spareRings: THREE.MeshBasicMaterial[] = []
+const ringMaterial = () => new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+/** radius 1; bright at the front, trailing off inwards */
+const ringShape = () => shared('fx-ring', () => {
+  const geo = new THREE.RingGeometry(0.62, 1, 48, 6), at = geo.attributes.position
+  const glow = new Float32Array(at.count * 3)
+  for (let i = 0; i < at.count; i++) {
+    const k = Math.max(0, (Math.hypot(at.getX(i), at.getY(i)) - 0.62) / 0.38)
+    glow.fill(k > 0.9 ? 0 : k ** 2.6 * 1.5, i * 3, i * 3 + 3)
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(glow, 3))
+  return geo
+})
+const boltShape = new THREE.BoxGeometry(1, 1, 1)
+const boltCore = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true })
+const boltGlows = new Map<number, THREE.MeshBasicMaterial>()
+function boltGlow(color: number): THREE.MeshBasicMaterial {
+  let m = boltGlows.get(color)
+  if (!m) boltGlows.set(color, m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }))
+  return m
+}
 
 export class Fx {
   readonly root = new THREE.Group()
@@ -121,12 +146,20 @@ export class Fx {
 
   dispose() {
     this.rubble.dispose()
+    for (const t of this.transient) if (t.grow) spareRings.push((t.o as THREE.Mesh).material as THREE.MeshBasicMaterial)
     this.root.traverse(o => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Points) {
+      if (!o.userData.shared && (o instanceof THREE.Mesh || o instanceof THREE.Points)) {
         o.geometry.dispose()
         ;(o.material as THREE.Material).dispose()
       }
     })
+  }
+
+  /** One of each short-lived thing, for building shaders ahead of time. */
+  samples(): THREE.Object3D[] {
+    const ring = ringMaterial()
+    spareRings.push(ring)
+    return [new THREE.Mesh(ringShape(), ring), new THREE.Mesh(boltShape, boltGlow(0xa487ff)), new THREE.Mesh(boltShape, boltCore)]
   }
 
   /** pixels per world unit, so points keep their size at any resolution */
@@ -186,18 +219,14 @@ export class Fx {
   }
 
   ring(x: number, y: number, z: number, radius: number, color: number, life = 0.35, opacity = 0.7) {
-    // bright at the front, trailing off inwards
-    const geo = new THREE.RingGeometry(radius * 0.62, radius, 48, 6), at = geo.attributes.position
-    const glow = new Float32Array(at.count * 3)
-    for (let i = 0; i < at.count; i++) {
-      const k = Math.max(0, (Math.hypot(at.getX(i), at.getY(i)) / radius - 0.62) / 0.38)
-      glow.fill(k > 0.9 ? 0 : k ** 2.6 * 1.5, i * 3, i * 3 + 3)
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(glow, 3))
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }))
+    const material = spareRings.pop() ?? ringMaterial()
+    material.color.setHex(color)
+    material.opacity = opacity
+    const m = new THREE.Mesh(ringShape(), material)
     m.rotation.x = -Math.PI / 2
     m.position.set(x, y, z)
-    m.userData.opacity = opacity
+    m.scale.setScalar(radius * 0.45)
+    m.userData = { opacity, radius, shared: true }
     this.root.add(m)
     this.transient.push({ o: m, life, max: life, grow: 1 })
   }
@@ -205,9 +234,7 @@ export class Fx {
   /** Jagged lightning through the given points. */
   lightning(points: THREE.Vector3[], color: number) {
     const group = new THREE.Group()
-    const glow = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })
-    const core = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 })
-    const unit = new THREE.BoxGeometry(1, 1, 1)
+    const glow = boltGlow(color)
     for (let s = 0; s < points.length - 1; s++) {
       const a = points[s], b = points[s + 1]
       let prev = a
@@ -216,8 +243,9 @@ export class Fx {
         const next = a.clone().lerp(b, j / joints)
         if (j < joints) next.add(new THREE.Vector3((Math.random() - 0.5) * 0.34, (Math.random() - 0.5) * 0.34, (Math.random() - 0.5) * 0.34))
         const len = prev.distanceTo(next)
-        for (const [material, width] of [[glow, 0.11], [core, 0.034]] as const) {
-          const seg = new THREE.Mesh(unit, material)
+        for (const [material, width] of [[glow, 0.11], [boltCore, 0.034]] as const) {
+          const seg = new THREE.Mesh(boltShape, material)
+          seg.userData.shared = true
           seg.position.copy(prev).lerp(next, 0.5)
           seg.lookAt(next)
           seg.scale.set(width, width, len)
@@ -283,18 +311,12 @@ export class Fx {
       t.life -= dt
       if (t.life <= 0) {
         this.root.remove(t.o)
-        t.o.traverse(o => {
-          if (o instanceof THREE.Mesh) {
-            o.geometry.dispose()
-            ;(o.material as THREE.Material).dispose()
-          }
-        })
+        if (t.grow) spareRings.push((t.o as THREE.Mesh).material as THREE.MeshBasicMaterial)
         return false
       }
       const k = t.life / t.max
       if (t.grow) {
-        const s = 0.45 + (1 - k) * 0.6
-        t.o.scale.setScalar(s)
+        t.o.scale.setScalar((0.45 + (1 - k) * 0.6) * t.o.userData.radius)
         const m = (t.o as THREE.Mesh).material as THREE.MeshBasicMaterial
         m.opacity = t.o.userData.opacity * k
       }

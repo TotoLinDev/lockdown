@@ -95,7 +95,7 @@ export class Mason {
       for (let i = 0; i < pos.count; i++) {
         const a = Math.atan2(pos.getZ(i) - z, pos.getX(i) - x), up = (pos.getY(i) - y) / h
         // whole courses are missing, so the break runs in steps
-        const bite = (0.5 + 0.5 * Math.sin(a * 1.0 + seed)) * 0.75 + hash(Math.round(a * 5) + seed, seed) * 0.35
+        const bite = (0.5 + 0.5 * Math.sin(a + seed)) * 0.75 + hash(Math.round(a * 5) + seed, seed) * 0.35
         pos.setY(i, y + up * (h - Math.round(bite * ruin / BRICK_H) * BRICK_H))
       }
       geo.computeVertexNormals()
@@ -274,7 +274,7 @@ export function bridge(m: Mason, ax: number, az: number, bx: number, bz: number)
     const t = (k + 0.5) / n, x = ax + dx * t, z = az + dz * t
     const rise = Math.sin(t * Math.PI) * 0.2
     // the arch underneath is thinnest in the middle
-    const deep = 0.16 + (Math.abs(t - 0.5) * 2) ** 2.6 * 1.0
+    const deep = 0.16 + (Math.abs(t - 0.5) * 2) ** 2.6
     m.block(x, rise - deep / 2, z, len / n * 1.04, deep, 0.5, turn)
     for (const s of [-1, 1]) m.block(x + nx * s * 0.24, rise + 0.08, z + nz * s * 0.24, len / n * 1.04, 0.16, 0.06, turn)
     if (k % 4 === 0) for (const s of [-1, 1]) m.block(x + nx * s * 0.24, rise + 0.2, z + nz * s * 0.24, 0.1, 0.12, 0.1, turn)

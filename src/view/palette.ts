@@ -1,4 +1,4 @@
-/** Colours and light of the three islands. */
+/** Colors and light of the three islands. */
 import type { Biome } from '../engine/data'
 
 export interface Palette {

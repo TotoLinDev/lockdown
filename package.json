@@ -1,7 +1,9 @@
 {
   "name": "lockdown",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "Lockdown: Skyhold, a 3D tower defense where creatures take the road under the least fire",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

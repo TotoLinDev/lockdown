@@ -275,7 +275,7 @@ export function upgrade(g: Game, t: Tower): string | null {
 
 export function sell(g: Game, t: Tower): string | null {
   if (g.phase === 'won' || g.phase === 'lost' || !g.towers.includes(t)) return 'Battle is over'
-  // otherwise swapping two gaps back and forth keeps walkers pacing for ever
+  // otherwise swapping two gaps back and forth keeps walkers pacing forever
   if (t.kind === 'wall' && g.phase === 'wave') return 'Walls are locked during a wave'
   const refund = sellValue(t)
   g.gold += refund

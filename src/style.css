@@ -1,6 +1,8 @@
+@font-face{font-family:Jost;src:url(./fonts/jost-latin-wght-normal.woff2) format('woff2');font-weight:100 900;font-display:block}
+@font-face{font-family:Jost;src:url(./fonts/jost-latin-wght-italic.woff2) format('woff2');font-weight:100 900;font-style:italic;font-display:block}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;overflow:hidden;background:#140f2e}
-body{font-family:'Futura','Century Gothic','Trebuchet MS',sans-serif;color:#f4efff;user-select:none}
+body{font-family:Jost,'Futura','Century Gothic','Trebuchet MS',sans-serif;font-weight:500;color:#f4efff;user-select:none}
 [hidden]{display:none!important}
 #scene{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
@@ -36,7 +38,7 @@ svg{width:1.1em;height:1.1em;fill:currentColor;display:block}
 
 .card-tool em{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:max-content;max-width:210px;padding:7px 13px;border-radius:10px;background:rgba(20,14,44,.94);font-style:normal;font-size:14px;text-align:center;opacity:0;pointer-events:none;transition:opacity .12s}
 .card-tool:hover em{opacity:1}
-.card-tool kbd{position:absolute;top:5px;left:8px;font:700 11px/1 inherit;color:#8f82c4}
+.card-tool kbd{position:absolute;top:5px;left:8px;font-family:inherit;font-weight:700;font-size:11px;line-height:1;color:#8f82c4}
 
 .popup{display:grid;gap:8px;padding:12px;min-width:180px;z-index:3}
 .ptitle{display:flex;justify-content:space-between;gap:12px;align-items:center}
@@ -82,7 +84,7 @@ h1{font-size:clamp(56px,8vw,128px);line-height:.95;font-style:italic;text-transf
 #ranks li.me{background:#7c4dff}
 #ranks li.none{justify-content:center;color:#8f82c4}
 #nameform{display:flex;gap:10px}
-#nick{font:700 24px/1 inherit;width:6ch;text-align:center;text-transform:uppercase;border-radius:12px;border:2px solid #7c4dff;background:#140f2e;color:#fff;padding:6px}
+#nick{font-family:inherit;font-weight:700;font-size:24px;line-height:1;width:6ch;text-align:center;text-transform:uppercase;border-radius:12px;border:2px solid #7c4dff;background:#140f2e;color:#fff;padding:6px}
 .actions{display:flex;gap:10px;align-items:center;margin-top:6px}
 
 #lesson{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:4}
@@ -110,6 +112,11 @@ h1{font-size:clamp(56px,8vw,128px);line-height:.95;font-style:italic;text-transf
   .card-tool{width:96px}.card-tool b{font-size:12px}
   #toast{bottom:260px}
 }
+#turn{position:fixed;inset:0;display:none;place-items:center;background:#140f2e;color:#31e6d0;z-index:9}
+#turn svg{width:120px;height:120px;animation:turn 1.8s ease-in-out infinite}
+@keyframes turn{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+/* phones held upright */
+@media (orientation:portrait) and (max-width:600px){#turn{display:grid}}
 /* phones held sideways */
 @media (max-height:520px){
   .stats{top:8px;left:8px;padding:7px 13px;font-size:20px;gap:14px}
@@ -126,4 +133,8 @@ h1{font-size:clamp(56px,8vw,128px);line-height:.95;font-style:italic;text-transf
   .islands{margin:8px 0 6px}.cta{padding:10px 40px;font-size:19px}
   .card{padding:14px 30px;gap:6px}#verdict{font-size:28px}.big{font-size:48px}
 }
-@media (prefers-reduced-motion:reduce){.ring,#arrow path{animation:none}.card,#flash.hit,.float{animation-duration:.01s}}
+@media (prefers-reduced-motion:reduce){
+  .ring,#arrow path,#turn svg,.card,#coach.nudge{animation:none}
+  .float{animation-name:fade}
+}
+@keyframes fade{from,70%{transform:translate(-50%,-14px);opacity:1}to{transform:translate(-50%,-14px);opacity:0}}

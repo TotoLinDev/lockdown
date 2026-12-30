@@ -38,7 +38,7 @@ const NOISE = `
     return vec3(a, b, id);
   }`
 
-// colours are stored as square roots so that dark shades keep their detail
+// colors are stored as square roots so that dark shades keep their detail
 const GROUND = `${NOISE}
   uniform vec3 grassA, grassB, grassC, dirt, stone;
   void main() {

@@ -8,6 +8,7 @@ import { ENEMIES, TOWERS, type EnemyKind, type TowerKind } from '../engine/data'
 import { canBuild, routeFrom, type Game, type GameEvent, type Tower } from '../engine/game'
 import { BEACON_TIP } from './buildings'
 import { buildIsland, CITADEL, type Island } from './island'
+import { Pacer } from './pace'
 import { PALETTES } from './palette'
 import { environment } from './sky'
 import { prepareGrain } from './textures'
@@ -83,18 +84,36 @@ const lens = {
 interface TowerView extends TowerModel { level: number; recoil: number; age: number; dropped: boolean }
 interface EnemyView extends EnemyModel { bar: THREE.Group; fill: THREE.Mesh; lastHp: number; pop: number }
 
-/** colour of the pieces a creature breaks into */
+const ghostly = new Map<THREE.Material, THREE.Material>()
+/** The see-through twin of a material. Made once: a new one per move would rebuild its shader. */
+function seeThrough(source: THREE.Material): THREE.Material {
+  let m = ghostly.get(source)
+  if (!m) {
+    m = source.clone()
+    m.onBeforeCompile = source.onBeforeCompile
+    m.customProgramCacheKey = source.customProgramCacheKey
+    m.transparent = true
+    m.opacity = 0.55
+    ghostly.set(source, m)
+  }
+  return m
+}
+
+/** color of the pieces a creature breaks into */
 const BODY: Record<EnemyKind, number> = {
   drifter: 0x5a3f7c, skitter: 0xa8325f, bulwark: 0x6b6588, splitter: 0xff86c2, mote: 0xff86c2, gale: 0x5f8ad8, mender: 0x2f6b55, tempest: 0x4a3a78,
 }
 
+/** the visitor asked their system for less movement */
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+
 export class View {
-  private renderer: THREE.WebGLRenderer
+  private readonly renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 200)
   private composer: EffectComposer
-  private bloom: UnrealBloomPass
-  private tilt: ShaderPass
+  private readonly bloom: UnrealBloomPass
+  private readonly tilt: ShaderPass
   private sun = new THREE.DirectionalLight(0xffffff, 2)
   private hemi = new THREE.HemisphereLight(0xffffff, 0x222222, 1)
   private lamps: THREE.PointLight[] = []
@@ -108,22 +127,25 @@ export class View {
   private shots = new Map<number, THREE.Object3D>()
   private beacon = beaconModel()
   private rifts: ReturnType<typeof riftModel>[] = []
-  private routeMesh: THREE.InstancedMesh
-  private previewMesh: THREE.InstancedMesh
+  private readonly routeMesh: THREE.InstancedMesh
+  private readonly previewMesh: THREE.InstancedMesh
   private road: THREE.Vector3[][] = []
   private preview: THREE.Vector3[][] = []
   private ghost: THREE.Group | null = null
   private ghostKey = ''
-  private cursor: THREE.Mesh
-  private range: THREE.Group
+  private readonly cursor: THREE.Mesh
+  private readonly range: THREE.Group
   private layoutKey = ''
   private t = 0
   private shake = 0
   private punch = 0
   /** one light is kept free for muzzle flashes and explosions */
   private flash = new THREE.PointLight(0xffa050, 0, 6, 1.5)
-  private slow = 0
+  private pacer = new Pacer(Math.min(devicePixelRatio, 1.6))
   private lastFrame = 0
+  private warm = false
+  /** models still to be drawn once, hidden inside the island: a graphics chip finishes a shader on its first use */
+  private unseen: THREE.Object3D[] = []
   private aiming = 0
   private camHome = new THREE.Vector3()
   /** size of one grid cell on screen, in pixels */
@@ -136,7 +158,7 @@ export class View {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
+    this.renderer.setPixelRatio(this.pacer.ratio)
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -230,7 +252,9 @@ export class View {
     this.world.add(this.island.root, this.beacon.root, this.fx.root, this.routeMesh, this.previewMesh, this.cursor, this.range)
     this.scene.add(this.world)
     this.lamps.forEach(l => { l.intensity = 0 })
-    this.resize()
+    if (this.pacer.newBattle()) this.applyRatio()
+    else this.resize()
+    this.warmUp()
   }
 
   setInsets(top: number, bottom: number, left = 0) {
@@ -303,12 +327,20 @@ export class View {
     const ndc = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1)
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, this.camera)
-    const hits = ray.intersectObjects([...this.towers.values()].map(t => t.root), true)
-    if (hits.length) {
-      let o: THREE.Object3D | null = hits[0].object
-      while (o && o.userData.cell === undefined) o = o.parent
-      if (o) return o.userData.cell as Cell
+    // one solid block per building: a click between two timbers still means the tower
+    const body = new THREE.Box3(), at = new THREE.Vector3()
+    let found: Cell | null = null, nearest = Infinity
+    for (const t of this.game.towers) {
+      const v = this.towers.get(t.id)
+      const half = t.kind === 'wall' ? 0.48 : 0.42, height = t.kind === 'wall' ? 0.75 : (v?.tip ?? 1) * TOWER_SIZE + 0.15
+      const p = this.at(t.c + 0.5, t.r + 0.5)
+      body.min.set(p.x - half, 0, p.z - half)
+      body.max.set(p.x + half, height, p.z + half)
+      if (!ray.ray.intersectBox(body, at)) continue
+      const far = at.distanceTo(ray.ray.origin)
+      if (far < nearest) { nearest = far; found = { c: t.c, r: t.r } }
     }
+    if (found) return found
     const point = new THREE.Vector3()
     if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) return null
     const c = Math.floor(point.x + this.game.w / 2), r = Math.floor(point.z + this.game.h / 2)
@@ -334,10 +366,7 @@ export class View {
     const model = towerModel(kind!, 0, cell!.c + cell!.r * 3)
     model.root.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
-      const m = (o.material as THREE.MeshStandardMaterial).clone()
-      m.transparent = true
-      m.opacity = 0.55
-      o.material = m
+      o.material = seeThrough(o.material as THREE.Material)
       o.castShadow = false
     })
     model.root.position.copy(this.at(cell!.c + 0.5, cell!.r + 0.5))
@@ -347,12 +376,33 @@ export class View {
     if (!why) this.preview = g.spawns.map(s => this.path(routeFrom(g, s, { kind: kind!, ...cell! })))
   }
 
-  /** the ghost has private see-through materials; its geometry is shared */
+  /** everything a ghost is made of is shared with later ones */
   private dropGhost() {
-    if (!this.ghost) return
-    this.world.remove(this.ghost)
-    this.ghost.traverse(o => { if (o instanceof THREE.Mesh) (o.material as THREE.Material).dispose() })
+    if (this.ghost) this.world.remove(this.ghost)
     this.ghost = null
+  }
+
+  /** Builds the shaders of everything that can appear later, so nothing stutters on arrival. */
+  private warmUp() {
+    if (this.warm) return
+    this.warm = true
+    const all = new THREE.Group()
+    for (const kind of Object.keys(TOWERS) as TowerKind[]) for (let level = 0; level < 3; level++) {
+      const { root } = towerModel(kind, level)
+      all.add(root)
+      if (level) continue
+      const ghost = root.clone()
+      ghost.traverse(o => { if (o instanceof THREE.Mesh) o.material = seeThrough(o.material as THREE.Material) })
+      all.add(ghost)
+    }
+    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) all.add(enemyModel(kind).root)
+    all.add(...this.fx.samples())
+    // shaders differ between the screen and the buffer the scene is drawn into
+    const before = this.renderer.getRenderTarget()
+    this.renderer.setRenderTarget(this.composer.renderTarget1)
+    this.renderer.compileAsync(all, this.camera, this.scene)
+      .then(() => { this.unseen = [...all.children] }, () => { /* they are built on first use instead */ })
+    this.renderer.setRenderTarget(before)
   }
 
   get memory() { return { ...this.renderer.info.memory } }
@@ -495,7 +545,6 @@ export class View {
         if (v) this.world.remove(v.root)
         v = { ...towerModel(t.kind, t.level, t.c + t.r * 3), level: t.level, recoil: 0, age: fresh ? 0 : 0.2, dropped: !fresh }
         v.root.position.copy(this.at(t.c + 0.5, t.r + 0.5))
-        v.root.userData.cell = { c: t.c, r: t.r }
         this.towers.set(t.id, v)
         this.world.add(v.root)
       }
@@ -649,17 +698,14 @@ export class View {
     while (n < this.lamps.length) this.lamps[n++].intensity = 0
   }
 
-  /** Trades sharpness for smoothness when the machine cannot keep up. */
   private keepPace() {
     const now = performance.now(), took = now - this.lastFrame
     this.lastFrame = now
-    if (took > 1000) return // the tab was away
-    this.slow = Math.max(0, this.slow + (took > 24 ? took : -took * 1.5))
-    const ratio = this.renderer.getPixelRatio()
-    if (this.slow < 1500 || ratio <= 0.7) return
-    this.slow = 0
-    this.renderer.setPixelRatio(Math.max(0.7, ratio * 0.85))
-    this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    if (!this.unseen.length && this.pacer.frame(took)) this.applyRatio()
+  }
+  private applyRatio() {
+    this.renderer.setPixelRatio(this.pacer.ratio)
+    this.composer.setPixelRatio(this.pacer.ratio)
     this.resize()
   }
 
@@ -699,13 +745,20 @@ export class View {
     this.fx.update(dt)
     this.shake = Math.max(0, this.shake - dt * 0.7)
     this.camera.position.copy(this.camHome)
-    if (this.shake > 0) {
+    if (this.shake > 0 && !still.matches) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake
       this.camera.position.y += (Math.random() - 0.5) * this.shake
     }
     this.punch = Math.max(0, this.punch - dt * 1.6)
-    const zoom = 1 + this.punch * this.punch * 0.045
+    const zoom = still.matches ? 1 : 1 + this.punch * this.punch * 0.045
     if (this.camera.zoom !== zoom) { this.camera.zoom = zoom; this.camera.updateProjectionMatrix() }
+    const next = this.unseen.pop()
+    if (next) {
+      next.position.copy(this.at(this.game.w / 2, this.game.h / 2, -1))
+      next.scale.setScalar(0.001)
+      this.world.add(next)
+    }
     this.composer.render(dt)
+    if (next) this.world.remove(next)
   }
 }

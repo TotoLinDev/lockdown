@@ -8,7 +8,7 @@ import { spray } from './textures'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** Paints a whole geometry one colour, optionally darker towards the bottom. */
+/** Paints a whole geometry one color, optionally darker towards the bottom. */
 function paint(geo: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
   const n = geo.attributes.position.count, data = new Float32Array(n * 3)
   for (let i = 0; i < n; i++) color.toArray(data, i * 3)
@@ -102,10 +102,7 @@ function limb(a: THREE.Vector3, b: THREE.Vector3, ra: number, rb: number): THREE
   return geo
 }
 
-const card = (() => {
-  const geo = new THREE.PlaneGeometry(1, 1)
-  return geo
-})()
+const card = new THREE.PlaneGeometry(1, 1)
 
 /** One leafy card. Its normal points away from the heart of the crown, so the crown shades as a volume. */
 function leafCard(at: THREE.Vector3, size: number, turn: THREE.Quaternion, heart: THREE.Vector3, color: THREE.Color): THREE.BufferGeometry {

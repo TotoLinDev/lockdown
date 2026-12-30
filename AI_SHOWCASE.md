@@ -109,3 +109,48 @@ kill could cut off a boss rumble. Pulses are now at least 35 milliseconds, small
 events wait for bigger ones, and phones have a vibration button that buzzes as
 proof when switched on or says so if the browser cannot vibrate. Seven unit tests
 cover these rules.
+
+## 2026-12-30: WebStorm runs the tests and inspects the project
+
+At the author's request, Claude operated WebStorm on the author's Mac by mouse
+clicks, with the author approving screen control each time.
+
+- Two shared run configurations were added in `.run/`. **Unit tests** was started
+  with WebStorm's Run button: 31 tests passed.
+- WebStorm's inspections were read file by file in the Problems panel, then run
+  once on the whole project with Inspect Code (174 items, 103 of them spelling
+  hints such as hex colors and shader words).
+- What they found and what was done: two invalid `font` declarations in the
+  stylesheet, which had made the card numbers and the initials box fall back to
+  the wrong typeface (fixed); an exported function nothing used (removed); two
+  needless multiplications and a redundant variable (simplified); seven fields
+  that never change (now `readonly`); a few misspellings (corrected).
+- Left alone: "duplicated jQuery selector" warnings, because `$` in this project
+  is a small helper and not jQuery, and "unused property" on the development
+  hook, which is stripped from the published build.
+
+## 2026-12-30: second independent review
+
+A separate AI agent reviewed everything added since the first review: the lesson,
+sound, vibration, visuals and touch input. It reported eleven problems, each with
+steps to reproduce. The ones a booth visitor would have met:
+
+- Walking away at the AI step of the lesson left the game stuck there for good.
+- The AI step usually showed nothing, because the battle had already paused.
+- Clicks passed through the gaps in a wooden tower and could buy another tower
+  behind it.
+- If the graphics chip reset, the island stayed black until a reload.
+- Every move of a building preview rebuilt its shaders.
+- The automatic resolution could go down but never up again.
+
+All eleven were fixed. The scenarios were then replayed by script in a headless
+browser, and the resolution rules got their own unit tests.
+
+A last measurement in Chrome on the author's Mac found one more: the first
+building preview froze the game for up to 0.29 seconds, because a graphics chip
+finishes a shader only when it first draws with it. Every model is now drawn once,
+out of sight, while the menu is showing; the same frame takes under 2 ms.
+
+Also added: a bundled open typeface, because the previous one exists only on
+Apple computers; pictures in the README; a link preview; and a sign asking phone
+players to turn the phone sideways.

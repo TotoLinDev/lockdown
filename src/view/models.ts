@@ -228,7 +228,7 @@ export function enemyModel(kind: EnemyKind): EnemyModel {
         shape.computeVertexNormals()
         return shape
       })
-      // its own cache entry (glow 1.01): this one is double sided
+      // its own cache entry (glow 1.01): this one is double-sided
       const wm = mat(0x6f9be8, 0x1d3c80, 1.01)
       wm.side = THREE.DoubleSide
       wing.add(mesh(geo, wm))

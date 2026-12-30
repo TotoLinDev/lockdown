@@ -1,5 +1,5 @@
 /**
- * Every sound is synthesised on the spot. No audio files.
+ * Every sound is synthesized on the spot. No audio files.
  *
  * Built to be soothing: kills play a scale that climbs with a streak, and all
  * pitched sounds share one key with the background chords, so a busy battle
@@ -17,8 +17,6 @@ let echo: AudioNode | null = null
 let music: GainNode | null = null
 let noise: AudioBuffer | null = null
 let muted = readFlag('lockdown.muted')
-/** lets an offline test place events on a timeline */
-let shift = 0
 const last = new Map<string, number>()
 
 /** Root note, chord progression in semitones, and how open the air sounds. */
@@ -100,7 +98,7 @@ export function connect(context: BaseAudioContext) {
   music.connect(limiter)
 }
 
-const now = () => ctx!.currentTime + shift
+const now = () => ctx!.currentTime
 
 /** Where a voice goes: straight to the desk, panned, with a share sent to the hall. */
 function place(node: AudioNode, pan: number, hall: number) {
@@ -273,6 +271,10 @@ export function breathe(where: Biome) {
   const t = now(), key = KEYS[where]
   if (pad && pad.biome !== where) {
     const old = pad
+    // it may still be fading in
+    const level = old.gain.gain.value
+    old.gain.gain.cancelScheduledValues(t)
+    old.gain.gain.setValueAtTime(level, t)
     old.gain.gain.setTargetAtTime(0, t, 0.5)
     old.stop(t + 3)
     pad = null
@@ -325,6 +327,3 @@ export function breathe(where: Biome) {
     if (!muted) mallet(note(Math.floor(Math.random() * 8), 1), 0.035, Math.random() * 1.6 - 0.8, 0, 1.8)
   }
 }
-
-/** For the offline sound check only. */
-export function timeline(seconds: number) { shift = seconds }

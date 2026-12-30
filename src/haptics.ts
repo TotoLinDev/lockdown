@@ -19,7 +19,7 @@ const supported = () => typeof navigator !== 'undefined' && typeof navigator.vib
 
 export const isStill = () => off
 
-/** `rank`: a running vibration only gives way to a higher one. `rest`: quiet time afterwards. */
+/** `rank`: a running vibration only gives way to a higher one. `rest`: quiet time after it. */
 function buzz(pattern: number[], rank: number, rest = 0) {
   const now = performance.now()
   if (off || (now < busyUntil && rank <= running)) return
