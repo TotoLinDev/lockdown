@@ -13,7 +13,7 @@ export const FIRST_TOWER: Spot = { c: 8, r: 7 }
 /** Closes the northern way round, so they must pass the tower after all. */
 export const FIRST_WALL: Spot = { c: 10, r: 3 }
 
-export type Act = { kind: TowerKind } | { cell: Spot } | 'call' | 'upgrade'
+export type Act = { kind: TowerKind } | { cell: Spot } | 'call' | 'upgrade' | 'speed' | 'auto'
 export type Target = { ui: string } | { cell: Spot; tall?: boolean } | 'rift' | 'beacon'
 
 export interface Step {
@@ -24,11 +24,12 @@ export interface Step {
   at?: Target[]
   /** ring without darkening the rest */
   bright?: boolean
-  /** the battle keeps running during this step */
+  /** the first wave keeps running during this step; the pause after it never does */
   live?: boolean
   allow?: (act: Act) => boolean
-  done?: (g: Game, kind: TowerKind | null, selected: Tower | null) => boolean
+  done?: (g: Game, kind: TowerKind | null, selected: Tower | null, dials: Dials) => boolean
 }
+export interface Dials { speed: number; auto: boolean }
 
 const picks = (kind: TowerKind) => (act: Act) => typeof act === 'object' && 'kind' in act && act.kind === kind
 const cell = (s: Spot) => (act: Act) => typeof act === 'object' && 'cell' in act && act.cell.c === s.c && act.cell.r === s.r
@@ -46,5 +47,8 @@ export const STEPS: Step[] = [
   { text: 'Every kill earns gold.', at: [{ ui: '.gold' }], bright: true, live: true, done: g => g.kills >= 2 },
   { text: 'Time to spend it. Click your Ballista.', at: [{ cell: FIRST_TOWER, tall: true }], allow: cell(FIRST_TOWER), done: (_, __, selected) => !!selected },
   { text: 'Upgrade it.', at: [{ ui: '#up' }], allow: act => act === 'upgrade', done: g => (towerAt(g, FIRST_TOWER)?.level ?? 0) > 0 },
+  { text: 'In a hurry? Click here to speed things up.', at: [{ ui: '#speed' }], allow: act => act === 'speed', done: (_, __, ___, dials) => dials.speed > 1 },
+  { text: 'Rather watch? Click AI and it plays for you.', at: [{ ui: '#auto' }], bright: true, live: true, allow: act => act === 'auto', done: (_, __, ___, dials) => dials.auto },
+  { text: 'It builds and upgrades by itself. Click AI again to take over. Battles it plays are not ranked.', at: [{ ui: '#auto' }], bright: true, live: true, allow: act => act === 'auto', done: (_, __, ___, dials) => !dials.auto },
   { text: 'Your turn. Build and upgrade whenever you have gold, even mid-wave, and keep the beacon alive for 8 waves.', next: 'Start', at: [{ ui: '#dock' }], bright: true },
 ]

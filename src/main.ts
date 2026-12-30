@@ -113,7 +113,9 @@ function setLesson(i: number) {
   lesson = i
   const step = STEPS[i]
   // picking is part of the lesson, so explanations empty the player's hand
-  if (step.next) { kind = null; selected = null }
+  if (step.next) kind = null
+  const first = step.at?.[0]
+  if (!(typeof first === 'object' && 'ui' in first && first.ui === '#up')) selected = null
   $('coachtext').textContent = step.text
   $('next').hidden = !step.next
   $('next').textContent = step.next ?? ''
@@ -125,6 +127,10 @@ function setLesson(i: number) {
 function endLesson() {
   if (lesson >= 0) writeFlag(TAUGHT, true)
   lesson = -1
+  // the player starts in charge, at normal pace
+  auto = false
+  speed = 1
+  syncButtons()
   $('lesson').hidden = true
   $('hud').classList.remove('teaching')
   kind = 'bolt'
@@ -438,8 +444,18 @@ function doCall() {
   callWave(game)
   flush()
 }
-function toggleAuto() { auto = !auto; aiUsed ||= auto; syncButtons() }
-function cycleSpeed() { speed = speed === 3 ? 1 : speed + 1; syncButtons() }
+function toggleAuto() {
+  if (!guard('auto')) return
+  auto = !auto
+  // trying it out in the lesson does not cost the player a ranking
+  aiUsed ||= auto && lesson < 0
+  syncButtons()
+}
+function cycleSpeed() {
+  if (!guard('speed')) return
+  speed = speed === 3 ? 1 : speed + 1
+  syncButtons()
+}
 function togglePause() {
   paused = !paused
   if (paused && game.phase === 'build') game.noBonus = true
@@ -507,7 +523,7 @@ function bind() {
       return
     }
     if (n >= 1 && n <= KINDS.length) { if (guard({ kind: KINDS[n - 1] })) pickKind(KINDS[n - 1]) }
-    else if (lesson >= 0 && key !== ' ' && key !== 'u') return
+    else if (lesson >= 0 && ![' ', 'u', 'c', 'tab'].includes(key)) return
     else if (key === 'u') doUpgrade()
     else if (key === 'x') doSell()
     else if (key === 'c') toggleAuto()
@@ -522,7 +538,7 @@ function bind() {
 /* ---------- loop ---------- */
 
 function tick(dt: number, draw = true) {
-  if (!paused && (lesson < 0 || STEPS[lesson].live)) {
+  if (!paused && (lesson < 0 || STEPS[lesson].live && game.phase === 'wave')) {
     acc += dt * speed
     while (acc >= DT) {
       acc -= DT
@@ -553,7 +569,7 @@ function tick(dt: number, draw = true) {
 
   if (mode === 'play') updateHud()
   if (lesson >= 0) {
-    if (STEPS[lesson].done?.(game, kind, selected)) nextLesson()
+    if (STEPS[lesson].done?.(game, kind, selected, { speed, auto })) nextLesson()
     else placeLesson()
   }
 
@@ -598,6 +614,8 @@ function boot() {
         get lesson() { return lesson },
         get game() { return game },
         get memory() { return view.memory },
+        get stats() { return view.stats },
+        get view() { return view },
         auto: (on: boolean) => { auto = on; aiUsed ||= on; syncButtons() },
         run: (seconds: number) => {
           for (let i = 0; i < seconds * 20 && $("end").hidden; i++) tick(0.05, false)

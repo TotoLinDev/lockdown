@@ -2,11 +2,18 @@
 import * as THREE from 'three'
 import type { EnemyKind, TowerKind } from '../engine/data'
 import { box, cone, cyl, dodeca, ico, mat, mesh, octa, shared, torus } from './kit'
+import { masonryRing, masonryWall, rockMaterial } from './scenery'
 
-const STONE = 0x9a93ad
-const STONE_DARK = 0x5d5675
-const WOOD = 0x8a5a3c
+const STONE = 0xa39a8c
+const STONE_DARK = 0x5f5a54
 const GOLD = 0xffc65c
+const timber = () => mat(0x7d5a40, 0, 1, 0.85, 'wood')
+const brass = () => mat(0xd9a648, 0, 1, 0.32, 'metal')
+const iron = () => mat(0x5a5c66, 0, 1, 0.42, 'metal')
+
+let masonry: THREE.MeshStandardMaterial | null = null
+/** fitted stone, shared by every building */
+const stonework = (geo: THREE.BufferGeometry) => mesh(geo, masonry ??= rockMaterial(0x5a6238, 0.35))
 const VIOLET = 0x7c4dff
 const TEAL = 0x31e6d0
 const PINK = 0xff3d7f
@@ -22,25 +29,21 @@ export interface TowerModel {
 }
 
 function plinth(root: THREE.Group, level: number) {
-  root.add(mesh(cyl(0.44, 0.48, 0.14, 8), mat(STONE_DARK), 0, 0.07, 0))
-  root.add(mesh(cyl(0.38, 0.42, 0.1, 8), mat(STONE), 0, 0.19, 0))
+  root.add(stonework(shared('plinth', () => masonryRing(0.45, 2, 0.12, 0.07, STONE, 3))))
   for (let i = 0; i < level; i++) {
-    root.add(mesh(box, mat(GOLD, GOLD, 0.6), -0.16 + i * 0.16, 0.2, 0.41, 0.09, 0.09, 0.05))
+    root.add(mesh(box, mat(GOLD, GOLD, 0.6), -0.16 + i * 0.16, 0.18, 0.4, 0.09, 0.07, 0.05))
   }
 }
 
-export function towerModel(kind: TowerKind, level: number): TowerModel {
+export function towerModel(kind: TowerKind, level: number, variant = 0): TowerModel {
   const root = new THREE.Group()
   const spin: THREE.Object3D[] = []
   let turret: THREE.Group | null = null
   let tip = 0.9
 
   if (kind === 'wall') {
-    root.add(mesh(box, mat(STONE), 0, 0.24, 0, 0.94, 0.48, 0.94))
-    root.add(mesh(box, mat(STONE_DARK), 0, 0.5, 0, 0.98, 0.06, 0.98))
-    for (const [x, z] of [[-0.32, -0.32], [0.32, -0.32], [-0.32, 0.32], [0.32, 0.32]]) {
-      root.add(mesh(box, mat(STONE), x, 0.6, z, 0.24, 0.16, 0.24))
-    }
+    const v = variant % 4
+    root.add(stonework(shared(`wall:${v}`, () => masonryWall(STONE, v + 1))))
     return { root, turret, spin, tip: 0.6 }
   }
 
@@ -48,57 +51,86 @@ export function towerModel(kind: TowerKind, level: number): TowerModel {
 
   if (kind === 'bolt') {
     const h = 0.5 + level * 0.14
-    for (const [x, z] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) {
-      const leg = mesh(box, mat(WOOD), x, 0.24 + h / 2, z, 0.09, h, 0.09)
+    for (const [x, z] of [[-0.21, -0.21], [0.21, -0.21], [-0.21, 0.21], [0.21, 0.21]]) {
+      const leg = mesh(box, timber(), x, 0.22 + h / 2, z, 0.075, h, 0.075)
       leg.rotation.set(z * 0.3, 0, -x * 0.3)
       root.add(leg)
     }
-    root.add(mesh(box, mat(WOOD), 0, 0.26 + h, 0, 0.62, 0.09, 0.62))
+    // cross braces on all four sides
+    const slope = Math.atan2(h * 0.7, 0.4), long = Math.hypot(h * 0.7, 0.4)
+    for (let k = 0; k < 4; k++) for (const lean of [-1, 1]) {
+      const side = new THREE.Group()
+      side.rotation.y = k * Math.PI / 2
+      const brace = mesh(box, timber(), 0, 0.24 + h / 2, 0.22, long, 0.035, 0.03)
+      brace.rotation.z = slope * lean
+      side.add(brace)
+      root.add(side)
+    }
+    for (let k = 0; k < 5; k++) root.add(mesh(box, timber(), (k - 2) * 0.128, 0.25 + h, 0, 0.118, 0.05, 0.64))
+    for (const [x, z, w, d] of [[0, 0.31, 0.66, 0.035], [0, -0.31, 0.66, 0.035], [-0.32, 0, 0.035, 0.62]]) root.add(mesh(box, timber(), x, 0.31 + h, z, w, 0.09, d))
     turret = new THREE.Group()
     turret.position.y = 0.36 + h
-    turret.add(mesh(box, mat(VIOLET, VIOLET, 0.25), 0, 0.08, 0, 0.3, 0.16, 0.2))
-    turret.add(mesh(box, mat(WOOD), 0.14, 0.17, 0, 0.62, 0.07, 0.09))
-    const arm = 0.56 + level * 0.1
-    turret.add(mesh(box, mat(GOLD, GOLD, 0.15), 0.3, 0.18, 0, 0.07, 0.07, arm))
-    turret.add(mesh(cone(0.07, 0.2, 4), mat(TEAL, TEAL, 1.6), 0.52, 0.18, 0).rotateZ(-Math.PI / 2))
-    if (level === 2) turret.add(mesh(cone(0.16, 0.26, 4), mat(VIOLET, VIOLET, 0.35), -0.12, 0.32, 0))
+    turret.add(mesh(cyl(0.07, 0.1, 0.14, 8), iron(), 0, 0.02, 0))
+    turret.add(mesh(box, timber(), 0.08, 0.14, 0, 0.72, 0.07, 0.1))
+    turret.add(mesh(box, iron(), -0.16, 0.18, 0, 0.12, 0.05, 0.13))
+    const arm = 0.33 + level * 0.05
+    for (const z of [-1, 1]) {
+      const bow = mesh(box, level ? brass() : timber(), 0.29, 0.16, z * arm * 0.48, 0.055, 0.055, arm)
+      bow.rotation.y = z * 0.42
+      turret.add(bow)
+      const cord = mesh(box, mat(0xe8dcc0), 0.03, 0.17, z * arm * 0.46, 0.4, 0.012, 0.012, false)
+      cord.rotation.y = z * 0.72
+      turret.add(cord)
+    }
+    turret.add(mesh(box, timber(), 0.2, 0.195, 0, 0.5, 0.025, 0.025))
+    turret.add(mesh(cone(0.045, 0.14, 5), mat(TEAL, TEAL, 1.6, 0.4, 'smooth'), 0.5, 0.195, 0).rotateZ(-Math.PI / 2))
+    if (level === 2) for (const z of [-0.09, 0.09]) turret.add(mesh(box, brass(), 0.06, 0.18, z, 0.5, 0.05, 0.02))
     root.add(turret)
     tip = 0.55 + h
   } else if (kind === 'mortar') {
     const r = 0.3 + level * 0.035
-    root.add(mesh(cyl(r, r + 0.06, 0.28, 9), mat(STONE_DARK), 0, 0.38, 0))
-    root.add(mesh(torus(r, 0.045, 5, 12), mat(GOLD, GOLD, 0.2), 0, 0.53, 0).rotateX(Math.PI / 2))
+    const drum = stonework(shared(`drum:${level}`, () => masonryRing(r + 0.05, 2, 0.14, 0.03, STONE_DARK, 8)))
+    drum.position.y = 0.24
+    root.add(drum)
+    root.add(mesh(torus(r, 0.03, 8, 24), brass(), 0, 0.53, 0).rotateX(Math.PI / 2))
     turret = new THREE.Group()
     turret.position.y = 0.56
     const barrel = new THREE.Group()
     barrel.rotation.z = -0.75
-    barrel.add(mesh(cyl(0.14 + level * 0.025, 0.18 + level * 0.02, 0.52 + level * 0.08, 9), mat(0x3c3654, 0, 1, 0.5), 0, 0.2, 0))
-    barrel.add(mesh(torus(0.15 + level * 0.025, 0.035, 5, 10), mat(0xff9a3d, 0xff7a1f, 1.4), 0, 0.46 + level * 0.04, 0).rotateX(Math.PI / 2))
+    barrel.add(mesh(cyl(0.14 + level * 0.025, 0.18 + level * 0.02, 0.52 + level * 0.08, 18), iron(), 0, 0.2, 0))
+    barrel.add(mesh(torus(0.14 + level * 0.025, 0.028, 8, 20), mat(0xff9a3d, 0xff7a1f, 1.4), 0, 0.46 + level * 0.04, 0).rotateX(Math.PI / 2))
     turret.add(barrel)
-    turret.add(mesh(dodeca, mat(STONE), 0, 0.02, 0, 0.17))
+    for (const z of [-0.2, 0.2]) turret.add(mesh(box, timber(), 0, 0.06, z, 0.3, 0.2, 0.05))
+    barrel.add(mesh(torus(0.17 + level * 0.022, 0.022, 6, 18), brass(), 0, 0.08, 0).rotateX(Math.PI / 2))
     root.add(turret)
     tip = 1.0
   } else if (kind === 'arc') {
     const h = 0.72 + level * 0.17
-    root.add(mesh(cyl(0.08, 0.22, h, 6), mat(0x4a3d78), 0, 0.24 + h / 2, 0))
+    root.add(mesh(cyl(0.07, 0.2, h, 8), mat(0x4b4a58, 0, 1, 0.6), 0, 0.24 + h / 2, 0))
+    for (let k = 0; k < 3; k++) {
+      const a = k * Math.PI * 2 / 3
+      const rib = mesh(box, iron(), Math.cos(a) * 0.15, 0.22 + h * 0.42, Math.sin(a) * 0.15, 0.04, h * 0.85, 0.04)
+      rib.rotation.set(-Math.sin(a) * 0.2, 0, Math.cos(a) * 0.2)
+      root.add(rib)
+    }
     for (let i = 0; i <= level + 1; i++) {
       const y = 0.4 + i * (h - 0.2) / (level + 2)
-      root.add(mesh(torus(0.2 - i * 0.022, 0.026, 5, 14), mat(GOLD, GOLD, 0.35), 0, y, 0).rotateX(Math.PI / 2))
+      root.add(mesh(torus(0.2 - i * 0.022, 0.02, 8, 24), mat(0xc77b45, 0, 1, 0.28, 'metal'), 0, y, 0).rotateX(Math.PI / 2))
     }
-    const orb = mesh(ico, mat(0xc9b6ff, VIOLET, 2.6), 0, 0.42 + h, 0, 0.14 + level * 0.025)
+    const orb = mesh(ico, mat(0xc9b6ff, VIOLET, 2.6, 0.2, 'smooth'), 0, 0.42 + h, 0, 0.14 + level * 0.025)
     root.add(orb)
     spin.push(orb)
     tip = 0.42 + h
   } else {
     const h = 0.62 + level * 0.16
-    root.add(mesh(octa, mat(0x9ff3ff, TEAL, 0.85, 0.25), 0, 0.3 + h / 2, 0, 0.17 + level * 0.02, h / 1.6, 0.17 + level * 0.02))
+    root.add(mesh(octa, mat(0x9ff3ff, TEAL, 0.6, 0.12, 'smooth'), 0, 0.3 + h / 2, 0, 0.17 + level * 0.02, h / 1.6, 0.17 + level * 0.02))
     for (let i = 0; i < 3 + level; i++) {
       const a = (i / (3 + level)) * Math.PI * 2
-      const shard = mesh(octa, mat(0x9ff3ff, TEAL, 0.55, 0.25), Math.cos(a) * 0.27, 0.36, Math.sin(a) * 0.27, 0.07, 0.17, 0.07)
+      const shard = mesh(octa, mat(0x9ff3ff, TEAL, 0.4, 0.12, 'smooth'), Math.cos(a) * 0.27, 0.36, Math.sin(a) * 0.27, 0.07, 0.17, 0.07)
       shard.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4)
       root.add(shard)
     }
-    const halo = mesh(torus(0.3, 0.02, 4, 18), mat(TEAL, TEAL, 1.8), 0, 0.3 + h, 0)
+    const halo = mesh(torus(0.3, 0.02, 4, 18), mat(TEAL, TEAL, 1.8, 0.4, 'smooth'), 0, 0.3 + h, 0)
     halo.rotation.x = Math.PI / 2
     root.add(halo)
     spin.push(halo)
@@ -254,18 +286,20 @@ export function animateEnemy(kind: EnemyKind, m: EnemyModel, t: number, seed: nu
 
 export function beaconModel(): { root: THREE.Group; crystal: THREE.Object3D; rings: THREE.Object3D[] } {
   const root = new THREE.Group()
-  root.add(mesh(cyl(0.72, 0.86, 0.22, 8), mat(STONE_DARK), 0, 0.11, 0))
-  root.add(mesh(cyl(0.5, 0.64, 0.26, 8), mat(STONE), 0, 0.33, 0))
-  root.add(mesh(cyl(0.22, 0.36, 0.55, 6), mat(STONE_DARK), 0, 0.7, 0))
+  root.add(stonework(shared('beacon', () => masonryRing(0.86, 4, 0.13, 0.13, STONE, 21))))
+  const column = stonework(shared('column', () => masonryRing(0.3, 4, 0.125, 0.025, STONE_DARK, 33)))
+  column.position.y = 0.5
+  root.add(column)
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + Math.PI / 4
-    root.add(mesh(cyl(0.05, 0.1, 0.8, 5), mat(STONE), Math.cos(a) * 0.55, 0.62, Math.sin(a) * 0.55))
-    root.add(mesh(ico, mat(GOLD, 0xffa53d, 2.2), Math.cos(a) * 0.55, 1.1, Math.sin(a) * 0.55, 0.09))
+    root.add(mesh(cyl(0.05, 0.075, 0.7, 10), mat(STONE), Math.cos(a) * 0.6, 0.6, Math.sin(a) * 0.6))
+    root.add(mesh(cyl(0.1, 0.05, 0.08, 10), iron(), Math.cos(a) * 0.6, 0.98, Math.sin(a) * 0.6))
+    root.add(mesh(ico, mat(GOLD, 0xff8a2a, 4, 0.5, 'smooth'), Math.cos(a) * 0.6, 1.07, Math.sin(a) * 0.6, 0.07, 0.1, 0.07))
   }
-  const crystal = mesh(octa, mat(0xd8ccff, VIOLET, 2.0, 0.2), 0, 1.75, 0, 0.36, 0.62, 0.36)
+  const crystal = mesh(octa, mat(0xcfc0ff, VIOLET, 1.05, 0.06, 'smooth'), 0, 1.75, 0, 0.36, 0.62, 0.36)
   root.add(crystal)
   const rings = [0.62, 0.8].map((radius, i) => {
-    const ring = mesh(torus(radius, 0.022, 4, 32), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.6), 0, 1.75, 0)
+    const ring = mesh(torus(radius, 0.018, 8, 64), mat(i ? TEAL : GOLD, i ? TEAL : GOLD, 1.3, 0.3, 'smooth'), 0, 1.75, 0)
     root.add(ring)
     return ring
   })
@@ -275,7 +309,7 @@ export function beaconModel(): { root: THREE.Group; crystal: THREE.Object3D; rin
 export function riftModel(): { root: THREE.Group; rings: THREE.Object3D[] } {
   const root = new THREE.Group()
   for (const z of [-0.52, 0.52]) {
-    const pillar = mesh(box, mat(0x2b2240), 0, 0.55, z, 0.26, 1.1, 0.18)
+    const pillar = mesh(box, mat(0x3a343c, 0, 1, 0.8), 0, 0.55, z, 0.26, 1.15, 0.2)
     pillar.rotation.x = -z * 0.25
     root.add(pillar)
     root.add(mesh(octa, mat(PINK, PINK, 2), 0, 1.22, z * 0.84, 0.09, 0.17, 0.09))

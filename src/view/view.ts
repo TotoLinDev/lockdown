@@ -1,13 +1,15 @@
 /** Keeps the 3D scene in step with the game. Reads the game, never changes it. */
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { ENEMIES, TOWERS, type TowerKind } from '../engine/data'
 import { canBuild, routeFrom, type Game, type GameEvent, type Tower } from '../engine/game'
-import { buildIsland, PALETTES, skyTexture, type Island } from './island'
+import { buildIsland, type Island } from './island'
+import { PALETTES } from './palette'
+import { environment } from './sky'
+import { prepareGrain } from './textures'
 import { animateEnemy, beaconModel, enemyModel, riftModel, towerModel, type EnemyModel, type TowerModel } from './models'
 import { Fx } from './fx'
 import { box, ico, mat, mesh } from './kit'
@@ -19,25 +21,60 @@ const ENEMY_SIZE = 1.3
 const AZIMUTH = 0.46
 const ELEVATION = 0.76
 
-const tiltShift = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, texel: { value: new THREE.Vector2() } },
+/**
+ * Draws the scene. Only this step is anti-aliased: smoothing every later step as
+ * well, as the stock composer does, took more time than the scene itself.
+ */
+class ScenePass extends Pass {
+  private smooth = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+  private copy = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { from: { value: this.smooth.texture } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 vUv; uniform sampler2D from; void main() { gl_FragColor = texture2D(from, vUv); }',
+  }))
+  constructor(private scene: THREE.Scene, private camera: THREE.Camera) {
+    super()
+    this.needsSwap = false
+  }
+  setSize(w: number, h: number) { this.smooth.setSize(w, h) }
+  render(renderer: THREE.WebGLRenderer, _: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+    renderer.setRenderTarget(this.smooth)
+    renderer.clear()
+    renderer.render(this.scene, this.camera)
+    renderer.setRenderTarget(read)
+    this.copy.render(renderer)
+  }
+}
+
+/** Lens and film: soft focus towards the edges, warm lights, cool shadows, a little grain. */
+const lens = {
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, texel: { value: new THREE.Vector2() }, seed: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 texel; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec2 texel; uniform float seed; varying vec2 vUv;
     void main() {
-      float blur = smoothstep(0.22, 0.52, abs(vUv.y - 0.5)) * 2.6;
+      float blur = smoothstep(0.24, 0.52, abs(vUv.y - 0.5)) * 2.4;
       vec3 c = vec3(0.0);
       float total = 0.0;
-      for (int i = -3; i <= 3; i++) {
+      if (blur < 0.05) { c = texture2D(tDiffuse, vUv).rgb; total = 1.0; }
+      else for (int i = -3; i <= 3; i++) {
         for (int j = -1; j <= 1; j++) {
           float w = 1.0 - abs(float(i)) * 0.2 - abs(float(j)) * 0.25;
           c += texture2D(tDiffuse, vUv + vec2(float(j), float(i)) * texel * blur).rgb * w;
           total += w;
         }
       }
-      c /= total;
-      float vignette = smoothstep(0.95, 0.32, length((vUv - 0.5) * vec2(1.05, 0.95)));
-      gl_FragColor = vec4(c * mix(0.62, 1.0, vignette), 1.0);
+      gl_FragColor = vec4(c / total, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      c = gl_FragColor.rgb;
+      float light = dot(c, vec3(0.3, 0.59, 0.11));
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
+      c *= mix(vec3(0.93, 0.98, 1.09), vec3(1.05, 1.0, 0.93), smoothstep(0.1, 0.75, light));
+      float vignette = smoothstep(1.0, 0.3, length((vUv - 0.5) * vec2(1.05, 0.95)));
+      c *= mix(0.5, 1.0, vignette);
+      c += (fract(sin(dot(gl_FragCoord.xy + seed, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
+      gl_FragColor = vec4(c, 1.0);
     }`,
 }
 
@@ -75,6 +112,9 @@ export class View {
   private layoutKey = ''
   private t = 0
   private shake = 0
+  private slow = 0
+  private lastFrame = 0
+  private aiming = 0
   private camHome = new THREE.Vector3()
   /** size of one grid cell on screen, in pixels */
   cellPixels = 40
@@ -85,19 +125,20 @@ export class View {
   private barGeo = new THREE.PlaneGeometry(1, 1)
 
   constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
 
-    this.sun.position.set(-8, 14, 9)
+    prepareGrain(this.renderer)
     this.sun.castShadow = true
     this.sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(this.sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 45 })
+    Object.assign(this.sun.shadow.camera, { left: -11.5, right: 11.5, top: 11, bottom: -11, near: 1, far: 45 })
     this.sun.shadow.bias = -0.0006
-    this.sun.shadow.normalBias = 0.02
+    this.sun.shadow.normalBias = 0.025
+    this.sun.shadow.radius = 3
     this.scene.add(this.sun, this.hemi)
     // a fixed pool: adding lights later would rebuild every shader
     for (let i = 0; i < 9; i++) {
@@ -130,12 +171,11 @@ export class View {
     this.range.add(disc, edge)
     this.range.visible = false
 
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }))
-    this.composer.addPass(new RenderPass(this.scene, this.camera))
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))
+    this.composer.addPass(new ScenePass(this.scene, this.camera))
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.55, 0.86)
     this.composer.addPass(this.bloom)
-    this.composer.addPass(new OutputPass())
-    this.tilt = new ShaderPass(tiltShift)
+    this.tilt = new ShaderPass(lens)
     this.composer.addPass(this.tilt)
   }
 
@@ -143,9 +183,9 @@ export class View {
     this.game = game
     this.scene.remove(this.world)
     this.island?.dispose()
+    this.aiming = 0
     this.fx.dispose()
     this.dropGhost()
-    ;(this.scene.background as THREE.Texture | null)?.dispose()
     this.world = new THREE.Group()
     this.towers.clear()
     this.enemies.clear()
@@ -156,14 +196,17 @@ export class View {
     this.preview = []
 
     const p = PALETTES[game.island.biome]
-    this.scene.background = skyTexture(p)
+    this.scene.background = new THREE.Color(p.cloudShade)
+    this.scene.environment = environment(this.renderer, p)
+    this.scene.environmentIntensity = 0.35
     this.sun.color.setHex(p.sun)
+    this.sun.position.set(...p.sunFrom)
     this.sun.intensity = p.sunPower
     this.hemi.color.setHex(p.hemiSky)
     this.hemi.groundColor.setHex(p.hemiGround)
     this.hemi.intensity = p.hemiPower
 
-    this.island = buildIsland(game)
+    this.island = buildIsland(game, this.renderer)
     this.beacon = beaconModel()
     this.beacon.root.position.copy(this.cellPos(game.core))
     this.beacon.root.scale.setScalar(1.05)
@@ -219,7 +262,8 @@ export class View {
     this.camHome.copy(this.camera.position)
     this.cellPixels = 1 / unit
     this.fx.setScale(ratio / unit)
-    this.bloom.setSize(w, h)
+    // the glow is soft anyway: half size looks the same
+    this.bloom.setSize(w * 0.5, h * 0.5)
   }
 
   private cellPos(i: number): THREE.Vector3 {
@@ -259,6 +303,7 @@ export class View {
     const key = cell && kind ? `${kind}:${cell.c},${cell.r}:${this.layoutKey}` : ''
     const free = cell && kind && !g.at[cell.r * g.w + cell.c] && g.tiles[cell.r * g.w + cell.c] === 1
     this.cursor.visible = !!(cell && g.tiles[cell.r * g.w + cell.c] === 1)
+    this.aiming = cell && kind ? 1 : 0
     if (cell) this.cursor.position.copy(this.at(cell.c + 0.5, cell.r + 0.5, 0.02))
     const why = free ? canBuild(g, kind!, cell!.c, cell!.r, true) : null
     const affordable = kind ? g.gold >= TOWERS[kind].cost[0] : true
@@ -268,7 +313,7 @@ export class View {
     this.dropGhost()
     this.preview = []
     if (!free) return
-    const model = towerModel(kind!, 0)
+    const model = towerModel(kind!, 0, cell!.c + cell!.r * 3)
     model.root.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return
       const m = (o.material as THREE.MeshStandardMaterial).clone()
@@ -302,7 +347,7 @@ export class View {
   hideRange() { this.range.visible = false }
 
   private path(cells: number[]): THREE.Vector3[] {
-    return cells.map(i => this.cellPos(i).setY(0.045))
+    return cells.map(i => this.cellPos(i).setY(0.05))
   }
 
   private drawChevrons(mesh: THREE.InstancedMesh, roads: THREE.Vector3[][]) {
@@ -395,7 +440,7 @@ export class View {
       if (!v || v.level !== t.level) {
         const fresh = !v
         if (v) this.world.remove(v.root)
-        v = { ...towerModel(t.kind, t.level), level: t.level, recoil: 0 }
+        v = { ...towerModel(t.kind, t.level, t.c + t.r * 3), level: t.level, recoil: 0 }
         v.root.position.copy(this.at(t.c + 0.5, t.r + 0.5))
         v.root.userData.cell = { c: t.c, r: t.r }
         v.root.scale.setScalar(fresh ? 0.1 : 0.8)
@@ -412,9 +457,12 @@ export class View {
       this.world.remove(v.root)
       this.towers.delete(id)
     }
+    key ||= 'bare'
     if (key !== this.layoutKey) {
+      const roads = g.spawns.map(s => routeFrom(g, s))
+      this.island!.terrain.wear.set(roads, !this.layoutKey)
       this.layoutKey = key
-      this.road = g.spawns.map(s => this.path(routeFrom(g, s)))
+      this.road = roads.map(r => this.path(r))
     }
   }
 
@@ -527,19 +575,39 @@ export class View {
     for (const t of glowing) {
       const v = this.towers.get(t.id)
       if (!v) continue
-      const color = t.kind === 'arc' ? 0x9f7bff : t.kind === 'frost' ? 0x4ff0ff : 0xffa050
-      set(v.root.position, v.tip * TOWER_SIZE + 0.35, color, 4)
+      const color = t.kind === 'arc' ? 0x9f7bff : t.kind === 'frost' ? 0x4ff0ff : 0xffb878
+      set(v.root.position, v.tip * TOWER_SIZE + 0.45, color, t.kind === 'bolt' || t.kind === 'mortar' ? 1.8 : 3.4)
     }
     while (n < this.lamps.length) this.lamps[n++].intensity = 0
   }
 
+  /** Trades sharpness for smoothness when the machine cannot keep up. */
+  private keepPace() {
+    const now = performance.now(), took = now - this.lastFrame
+    this.lastFrame = now
+    if (took > 1000) return // the tab was away
+    this.slow = Math.max(0, this.slow + (took > 24 ? took : -took * 1.5))
+    const ratio = this.renderer.getPixelRatio()
+    if (this.slow < 1500 || ratio <= 0.7) return
+    this.slow = 0
+    this.renderer.setPixelRatio(Math.max(0.7, ratio * 0.85))
+    this.composer.setPixelRatio(this.renderer.getPixelRatio())
+    this.resize()
+  }
+
+  get stats() { return { ratio: this.renderer.getPixelRatio(), calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles } }
+
   render(dt: number) {
+    this.keepPace()
     this.t += dt
     const g = this.game
     this.syncTowers(dt)
     this.syncEnemies(dt)
     this.syncShots()
-    this.island!.animate(this.t)
+    this.island!.animate(this.t, dt)
+    const grid = this.island!.terrain.grid
+    grid.value += (this.aiming - grid.value) * Math.min(1, dt * 8)
+    this.tilt.uniforms.seed.value = (this.t * 60) % 97
 
     this.beacon.crystal.rotation.y += dt * 0.9
     this.beacon.crystal.position.y = 1.75 + Math.sin(this.t * 1.8) * 0.08

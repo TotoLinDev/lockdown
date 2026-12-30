@@ -1,15 +1,16 @@
-/** Small shared helpers: cached materials and geometry for the low-poly look. */
+/** Small shared helpers: cached materials and geometry. */
 import * as THREE from 'three'
+import { finished, type Finish } from './surface'
 
 const cache = new Map<string, THREE.MeshStandardMaterial>()
 
-export function mat(color: number, emissive = 0, glow = 1, rough = 0.85): THREE.MeshStandardMaterial {
-  const key = `${color}:${emissive}:${glow}:${rough}`
+export function mat(color: number, emissive = 0, glow = 1, rough = 0.85, finish: Finish = 'rough'): THREE.MeshStandardMaterial {
+  const key = `${color}:${emissive}:${glow}:${rough}:${finish}`
   let m = cache.get(key)
   if (!m) {
-    m = new THREE.MeshStandardMaterial({
-      color, emissive, emissiveIntensity: glow, roughness: rough, metalness: 0.08, flatShading: true,
-    })
+    m = finished(new THREE.MeshStandardMaterial({
+      color, emissive, emissiveIntensity: glow, roughness: rough, metalness: finish === 'metal' ? 0.85 : 0, flatShading: finish !== 'metal',
+    }), finish)
     cache.set(key, m)
   }
   return m
@@ -43,6 +44,8 @@ export function mesh(
   m.scale.set(sx, sy, sz)
   m.castShadow = shadow
   m.receiveShadow = true
+  // cached parts outlive the island they stand on
+  m.userData.shared = true
   return m
 }
 

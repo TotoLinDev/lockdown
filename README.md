@@ -18,6 +18,8 @@ the new one before you commit.
 - 8 kinds of enemy, including flyers that ignore walls and healers
 - Call the next wave early for bonus gold
 - AI commander: watch it play from the menu, or switch it on mid-battle
+- The paved trail follows the creatures' real road; where they stop walking,
+  the grass grows back
 - Local top scores; the game returns to the menu when left idle
 
 | Tower | Cost | Role |
@@ -66,7 +68,9 @@ npm run preview  # serve the production build
   Ground enemies follow a Dijkstra flow field whose step cost grows with the
   damage covering each tile, so the road shifts as defenses change.
 - `src/view/` renders the engine state with three.js. Towers, creatures, islands
-  and effects are all generated in code.
+  and effects are all generated in code; `textures.ts` paints the grass, soil,
+  stone and paving on the GPU when an island is first visited. If the frame rate
+  stays low, the renderer lowers its resolution by itself.
 - `src/tutorial.ts` lists the steps of the guided first battle. It runs inside a
   real game that simply carries on when the lesson ends.
 - `src/audio.ts` synthesizes every sound with the Web Audio API. There are no

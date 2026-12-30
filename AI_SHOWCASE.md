@@ -61,3 +61,22 @@ step-by-step introduction like a commercial game has.
   same bot then won 17 of 24 on the first one after the lesson.
 - The lesson was walked through with scripted mouse clicks at 1366x768 and
   1920x1080, along with wrong clicks, skipping, quitting and walking away.
+
+## 2026-12-30: realistic islands, and two more lesson steps
+
+After playing a full game, the author asked for two things: teach the speed
+button and the AI button in the introduction, and make the map look realistic,
+like Cinderwatch, instead of flat coloured blocks.
+
+- The lesson now has the player speed the battle up, hand it to the AI, watch it
+  build, and take control back.
+- The ground, cliffs, rocks, trees, masonry and clouds were rebuilt with textures
+  computed on the GPU. Cinderwatch's screenshots were used to see what was
+  missing (surface detail, layered cliffs, warm light against cool shadow); no
+  code or art was taken from it.
+- The trail is tied to the game's main rule: when a tower makes creatures change
+  their road, the paving moves with them.
+- The first version ran at 41 to 49 frames per second on the author's Apple M3.
+  Timing each step showed that anti-aliasing was being applied to every
+  post-processing step. Applying it to the scene only gave about 70, faster than
+  the plain version before it (43 on the menu).
