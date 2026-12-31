@@ -3,7 +3,7 @@ import { DT, ENEMIES, ISLANDS, LIVES, WAVES } from '../src/engine/data'
 import { build, callWave, canBuild, createGame, dangerMap, routeFrom, sell, step, upgrade, earlyBonus, score, type Game } from '../src/engine/game'
 import { command } from '../src/engine/commander'
 import { loadRanks } from '../src/storage'
-import { FIRST_TOWER, FIRST_WALL } from '../src/tutorial'
+import { LESSONS } from '../src/tutorial'
 
 /** Play a whole battle headless. */
 function play(g: Game, ai: boolean): Game {
@@ -180,30 +180,38 @@ describe('leaderboard storage', () => {
 })
 
 describe('first lesson', () => {
-  const fireOnRoad = (g: Game) => {
+  const fireOnRoads = (g: Game) => {
     const danger = dangerMap(g)
-    return routeFrom(g, g.spawns[0]).reduce((sum, i) => sum + danger[i], 0)
+    return g.spawns.flatMap(s => routeFrom(g, s)).reduce((sum, i) => sum + danger[i], 0)
   }
-  it('shows what it says: the road dodges the tower, the wall brings it back', () => {
-    const g = createGame(0)
-    const first = routeFrom(g, g.spawns[0])
-    expect(build(g, 'bolt', FIRST_TOWER.c, FIRST_TOWER.r)).toBeNull()
-    const dodged = routeFrom(g, g.spawns[0])
-    const fire = fireOnRoad(g)
-    expect(dodged).not.toEqual(first)
-    expect(dodged).toContain(FIRST_WALL.r * g.w + FIRST_WALL.c)
-    expect(build(g, 'wall', FIRST_WALL.c, FIRST_WALL.r)).toBeNull()
-    expect(fireOnRoad(g)).toBeGreaterThan(fire * 1.5)
-  })
-  it('holds the first wave with only what it teaches', () => {
-    const g = createGame(0)
-    build(g, 'bolt', FIRST_TOWER.c, FIRST_TOWER.r)
-    build(g, 'wall', FIRST_WALL.c, FIRST_WALL.r)
-    callWave(g)
-    while (g.phase === 'wave') {
-      step(g)
-      if (g.kills >= 2 && g.towers[0].level === 0) expect(upgrade(g, g.towers[0])).toBeNull()
-    }
-    expect([g.phase, g.lives, g.towers[0].level]).toEqual(['build', LIVES, 1])
-  })
+  for (const [island, { name }] of ISLANDS.entries()) {
+    const { tower, wall } = LESSONS[island]
+    it(`${name}: the road dodges the tower, the wall brings it back`, () => {
+      const g = createGame(island)
+      const roads = () => g.spawns.map(s => routeFrom(g, s))
+      const first = roads()
+      expect(build(g, 'bolt', tower.c, tower.r)).toBeNull()
+      const dodged = roads(), fire = fireOnRoads(g)
+      expect(dodged).not.toEqual(first)
+      expect(dodged.flat()).toContain(wall.r * g.w + wall.c)
+      expect(build(g, 'wall', wall.c, wall.r)).toBeNull()
+      expect(fireOnRoads(g)).toBeGreaterThan(fire * 1.5)
+    })
+    it(`${name}: what it teaches holds the first wave`, () => {
+      const g = createGame(island)
+      build(g, 'bolt', tower.c, tower.r)
+      build(g, 'wall', wall.c, wall.r)
+      callWave(g)
+      while (g.phase === 'wave') {
+        step(g)
+        if (g.kills >= 2 && g.towers[0].level === 0) {
+          expect(g.lives).toBe(LIVES)
+          expect(upgrade(g, g.towers[0])).toBeNull()
+        }
+      }
+      expect([g.phase, g.towers[0].level]).toEqual(['build', 1])
+      // the last island has two rifts, and the player still has gold for more towers
+      expect(g.lives).toBeGreaterThanOrEqual(island === 2 ? LIVES - 4 : LIVES)
+    })
+  }
 })

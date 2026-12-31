@@ -9,7 +9,7 @@ import { View, type Cell } from './view/view'
 import { breathe, coinSound, isMuted, playEvent, toggleMute, unlockAudio } from './audio'
 import { loadRanks, readFlag, saveRanks, writeFlag, type RankEntry } from './storage'
 import { feel, isStill, tap, toggleVibration } from './haptics'
-import { STEPS, type Act, type Target } from './tutorial'
+import { lessonFor, type Act, type Target } from './tutorial'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const KINDS: TowerKind[] = ['bolt', 'mortar', 'arc', 'frost', 'wall']
@@ -55,6 +55,7 @@ let toastTimer = 0
 let finalScore = 0
 let saved = false
 const seen = new Set<EnemyKind>()
+let steps = lessonFor(0)
 /** current tutorial step, or -1 */
 let lesson = -1
 const TAUGHT = 'lockdown.skyhold.taught'
@@ -139,6 +140,7 @@ function startGame(islandIndex: number, teach = false) {
     $('banner').classList.remove('show')
     $('hud').classList.add('teaching')
     $('lesson').hidden = false
+    steps = lessonFor(islandIndex)
     setLesson(0)
   } else endLesson()
 }
@@ -147,7 +149,7 @@ function startGame(islandIndex: number, teach = false) {
 
 function setLesson(i: number) {
   lesson = i
-  const step = STEPS[i]
+  const step = steps[i]
   // picking is part of the lesson, so explanations empty the player's hand
   if (step.next) kind = null
   const first = step.at?.[0]
@@ -156,7 +158,7 @@ function setLesson(i: number) {
   $('next').hidden = !step.next
   $('next').textContent = step.next ?? ''
   $('coach').classList.toggle('act', !step.next)
-  $('skip').hidden = i === STEPS.length - 1
+  $('skip').hidden = i === steps.length - 1
   placeLesson()
 }
 
@@ -175,12 +177,12 @@ function endLesson() {
 }
 
 function nextLesson() {
-  if (lesson + 1 < STEPS.length) setLesson(lesson + 1)
+  if (lesson + 1 < steps.length) setLesson(lesson + 1)
   else endLesson()
 }
 
 /** Outside the lesson everything goes; inside it only the action being taught. */
-const may = (act: Act) => lesson < 0 || !!STEPS[lesson].allow?.(act)
+const may = (act: Act) => lesson < 0 || !!steps[lesson].allow?.(act)
 function guard(act: Act): boolean {
   if (may(act)) return true
   const coach = $('coach')
@@ -205,7 +207,7 @@ function targetBox(t: Target): { x: number; y: number; w: number; h: number; rou
 
 /** Rings the target, points at it and keeps the text beside it. */
 function placeLesson() {
-  const step = STEPS[lesson]
+  const step = steps[lesson]
   const rings = document.querySelectorAll<HTMLElement>('.ring')
   const boxes = (step.at ?? []).map(targetBox)
   rings.forEach((ring, i) => {
@@ -576,7 +578,7 @@ function bind() {
   canvas.addEventListener('contextmenu', e => e.preventDefault())
 
   $('play').onclick = () => { void fillPhone(); startGame(islandChoice, islandChoice === 0 && !readFlag(TAUGHT)) }
-  $('learn').onclick = () => { void fillPhone(); islandChoice = 0; startGame(0, true) }
+  $('learn').onclick = () => { void fillPhone(); startGame(islandChoice, true) }
   $('next').onclick = nextLesson
   $('skip').onclick = endLesson
   $('call').onclick = doCall
@@ -629,7 +631,7 @@ function bind() {
     if (key === 'm') return mute()
     if (mode !== 'play') return
     const n = Number(key)
-    if (lesson >= 0 && STEPS[lesson].next && (key === ' ' || key === 'enter')) {
+    if (lesson >= 0 && steps[lesson].next && (key === ' ' || key === 'enter')) {
       e.preventDefault()
       nextLesson()
       return
@@ -652,7 +654,7 @@ function bind() {
 function tick(dt: number, draw = true) {
   slowmo = Math.max(0, slowmo - dt)
   breathe(mode === 'menu' ? ISLANDS[islandChoice].biome : game.island.biome)
-  if (!paused && !upright.matches && (lesson < 0 || STEPS[lesson].live && (game.phase === 'wave' || auto))) {
+  if (!paused && !upright.matches && (lesson < 0 || steps[lesson].live && (game.phase === 'wave' || auto))) {
     acc += dt * speed * (slowmo > 0 ? 0.3 : 1)
     while (acc >= DT) {
       acc -= DT
@@ -684,7 +686,7 @@ function tick(dt: number, draw = true) {
   if (mode === 'play') updateHud(dt)
   if (lesson >= 0 && (game.phase === 'won' || game.phase === 'lost')) endLesson()
   if (lesson >= 0) {
-    if (STEPS[lesson].done?.(game, kind, selected, { speed, auto })) nextLesson()
+    if (steps[lesson].done?.(game, kind, selected, { speed, auto })) nextLesson()
     else placeLesson()
   }
 
@@ -730,7 +732,7 @@ function boot() {
     Object.assign(window, {
       __sky: {
         start: (i: number) => startGame(i),
-        teach: () => startGame(0, true),
+        teach: (i = 0) => startGame(i, true),
         get lesson() { return lesson },
         get game() { return game },
         get memory() { return view.memory },
