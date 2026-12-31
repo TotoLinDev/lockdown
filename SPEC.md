@@ -1,88 +1,74 @@
-# Lockdown: Skyhold 规格
+# Lockdown: Skyhold specification
 
-数值以 `src/engine/data.ts` 为准，本文只写规则和验收标准。
+Numbers live in `src/engine/data.ts`; this file holds only rules and acceptance criteria.
 
-## 目标
-展位上路过的人能马上看懂、开一局、想再来一局。赛道：Event Mini Game。
+## Goal
+Someone walking past a booth understands the game at once, plays a round and wants another. Category: Event Mini Game.
 
-## 核心玩法
-- 浮空岛网格地图，敌人从裂隙出发走向信标，信标 40 点生命
-- **招牌机制：地面敌人走火力最弱的路。** 每建一座塔或墙，路线重算；放置前用虚线预览新路线
-- 不允许把路完全堵死，也不能建在敌人脚下
-- 飞行敌人直线飞向信标，无视墙
-- 节奏：怪多、走得慢，能一路打到中后段。第一波血薄好上手，之后每波明显变厚（第 5 波约为第一波的 5.5 倍）；开局钱多、塔便宜，能摆满一片。一局约七百只，后期同屏近百只
-- 每座岛 5 波，第 3、5 波有首领，一局约 5 分钟（赛道要求 quick rounds）
-- 建造阶段首波 30 秒，之后 16 秒；提前开波按剩余秒数每秒给 2 金
-- 本建造阶段内刚建的塔全额退款，之后退 70%
-- 波次进行中墙不能卖（防止来回开关缺口让敌人原地打转）
-- 建造阶段按过暂停，本波没有提前开波奖励
-- 胜利分数里塔按出售价计入，结束前卖塔不涨分
-- 用过 AI 指挥的对局不进排行榜
+## Core
+- Floating islands on a grid. Creatures come out of a rift and march on the beacon, which has 40 health
+- **Signature rule: walkers take the road under the least fire.** Every tower or wall redraws the road; the new one is previewed before placing
+- The road can never be sealed, and nothing can be built under a creature
+- Flyers go straight for the beacon and ignore walls
+- Pace: many slow creatures that push deep into the defense. The first wave is easy; the fifth has 5.5 times its health. Plenty of starting gold and cheap towers. About seven hundred creatures a battle, over a hundred on screen late on
+- Five waves per island, bosses on waves 3 and 5, about five minutes a battle
+- 30 seconds to build before the first wave, 16 before the others; calling a wave early pays 2 gold per second left
+- A tower built in the current pause sells for its full price, otherwise for 70%
+- Walls cannot be sold during a wave, so walkers cannot be kept pacing between two gaps
+- Pausing during a build phase forfeits that wave's early bonus
+- Towers count at resale value in the final score, so selling up at the end gains nothing
+- Battles that used the AI commander are not ranked
 
-## 内容
-- 塔：Ballista、Mortar（只打地面）、Arc Spire（连锁、无视护甲）、Rime Obelisk（减速）、Wall
-- 敌人：Drifter、Skitter、Bulwark、Splitter、Mote、Gale Ray、Mender、Tempest
-- 岛：Dawn Reach、Amber Shelf、Storm Crown（两个裂隙）
-- AI 指挥：菜单背景自动演示；对局中可随时打开或关掉。沿路分前、中、后三段布防，哪段投入最少就先补哪段，两个裂隙的路都要照顾到；最多约 28 座塔，之后只升级
+## Content
+- Towers: Ballista, Mortar (ground only), Arc Spire (chains, ignores armor), Rime Obelisk (slows), Wall
+- Creatures: Drifter, Skitter, Bulwark, Splitter, Mote, Gale Ray, Mender, Tempest
+- Islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
+- AI commander: plays behind the menu and can be switched on or off in a battle. It spreads its gold over three belts along the road, always strengthens the weakest one, covers every rift, builds up to about 28 towers and then only upgrades
 
-## 新手引导
-- 第一次在第一座岛点 Play 自动开始；首页 How to play 在当前选中的岛上重看教学，三座岛都有自己的教学位置；随时可跳过
-- 在真实战斗里进行，结束后同一局继续打
-- 步骤：认识裂隙和信标 → 选弩炮 → 放在路边 → 看到路线改变 → 选墙 → 堵住绕路 → 开第一波 → 看到击杀得金币 → 点塔 → 升级 → 点倍速 → 点 AI 看它自己打 → 再点一次收回控制 → 自己玩
-- 引导里试用 AI 不影响这一局进排行榜；引导结束时恢复 1 倍速、AI 关闭
-- 每步只能做正在教的动作，做对才前进；看说明时战斗停住
-- 新敌人在出现前的建造阶段提示名字和对付办法；鼠标停在塔卡片上显示用途
-- 无人操作自动回首页后，下一位访客重新教
+## First lesson
+- Starts by itself the first time Play is pressed on the first island; How to play repeats it on the chosen island; it can be skipped at any time
+- Runs inside a real battle, which carries on when the lesson ends
+- Steps: rift and beacon, pick a Ballista, place it by the road, see the road move, pick a Wall, close the way around, send the wave, see kills pay gold, select the tower, upgrade it, change speed, let the AI play, take over again
+- Trying the AI in the lesson does not cost the player a ranking; afterwards speed is 1x and the AI is off
+- Each step allows only the action it teaches; the battle waits while text is read
+- New creatures are introduced in the build phase before they appear
+- After the game resets itself, the next visitor is taught again
 
-## 界面
-- 开始页：标题、选岛、Play，背景是 AI 实战
-- 对局：左上生命和金币，上中波次与来敌，右上 AI/速度/暂停/静音/退出，底部塔栏，点塔弹出升级和出售
-- 结算：Held 或失败、分数、本机排行榜、缩写输入、下一座岛或重来、菜单
-- 不放多余说明文字；界面为英文
+## Screens
+- Start: title, island choice, Play; the AI fights in the background
+- Battle: health and gold top left, wave and arrivals top center, AI, speed, pause, sound and exit top right, towers at the bottom; clicking a tower offers upgrade and sale
+- End: Held or Breached, score, local top scores, initials, next island or again, menu
+- No labels beyond what is needed; English only
 
-## 展位行为
-- 结算页 30 秒无操作、对局 120 秒无操作（暂停中也算；AI 正在打则不算）自动回开始页，并选回第一座岛
-- 输入缩写时键盘快捷键不生效
-- 排行榜存在本机浏览器，存储不可用时游戏照常运行
+## At the booth
+- Returns to the start screen after 30 seconds on the end screen, or 120 seconds without input in a battle (paused battles included, battles the AI is playing excluded), and selects the first island
+- Shortcuts are off while initials are typed
+- Scores stay in the browser; the game runs without storage
 
-## 验收
-1. `npx tsc`、`npm test`、`npm run build` 通过
-2. 1366×768 和 1920×1080 下界面完整、无滚动条
-3. 每座岛 AI 能守住，什么都不建必输（测试覆盖）
-4. 鼠标和键盘都能完成一整局
-5. 控制台无报错
+## Look
+- Realistic ground, rock, wood and metal, all generated in code; no image or model files
+- A citadel, a beacon tower and stone gates that take up no building space
+- The paved trail follows the road creatures really walk; abandoned stretches grow over
+- The grid shows only while placing
+- Smoothness first: resolution drops when the frame rate stays low, and returns if that did not help
+- Creatures, towers and shots are drawn in shared batches; shaders are prepared before the battle
 
-## 画面
-- 写实方向：草地、泥土、岩石、木头、金属都有材质；悬崖有地层；树有枝干；岛下是云海。全部由代码生成，不用图片或模型文件
-- 高大建筑：信标是一座高塔，旁边浮岛上有带石桥的城堡（约五格高），裂隙是巨石门，远处有瞭望塔浮岛；不占可建造的格子
-- 石板路跟着敌人的实际路线走，改道后旧路重新长草
-- 平时不显示网格，准备建造时才浮现
-- 三座岛三种光线：清晨草地、日落秋岭、月下松林
-- 流畅优先：帧率持续偏低时自动降低分辨率；降了也没变快就恢复清晰（例如屏幕本身只有 30 帧）
-- 怪、塔、弹药按“形状＋材质”合并绘制，几十只怪不会明显增加绘制次数
-- 塔、怪、特效的着色器在进岛时预先准备，战斗中不再临时编译
-- 界面字体 Jost（开源，随游戏打包），任何电脑上显示一致
+## Feel and sound
+- Hits flash, squash and push; survivors of a blast are thrown up, and creatures killed by one fly and break on landing
+- Coins spill, bounce and fly to the purse, about one per gold piece, at most 8 per creature and 70 per boss
+- Brief slow motion when one blow fells six or more, at most every five seconds; small shakes fade when they come one after another
+- Only armored creatures and bosses show health bars
+- All sound is synthesized in one key; quick kills climb the scale
+- Vibration on phones that allow it and on gamepads, at least 35 ms per pulse
+- Touch: hold to preview, lift to build, second finger cancels; phones held upright are asked to turn
+- With reduced motion set: no shake, no slow motion, no flying coins
 
-## 手感和声音
-- 受击：闪白、压扁、朝受力方向退一下；没被炮弹炸死的会被震得跳起来
-- 击杀：碎块顺着受力方向飞；被炮弹炸死的整只飞上天，落地才碎
-- 金币：从怪身上喷出、落地弹跳，再成串飞进左上角的钱袋。一枚约等于 1 金，单只最多 8 枚，首领 70 枚
-- 一下打死 6 只以上时短暂慢动作（至少隔 5 秒）；连续的小震动会越来越轻；首领倒下时慢动作加大范围冲击
-- 只有重甲怪和首领显示血条，免得几十条叠在一起
-- 爆炸、建塔落地、清完一波都会推出气浪，把草和树叶压弯
-- 声音全部实时合成，和背景和弦同一个调；1.2 秒内连续击杀，音阶先一路升高，再像旋律一样上下走；金币连续落袋时音也越来越高
-- 振动：支持的手机和已连接的手柄。网页不能让笔记本振动，电脑上靠镜头震动和低音
-- 触屏设备右上角有振动开关，打开时立即长振一下；浏览器不支持时提示换 Chrome
-- 触屏：手指按下时显示塔的虚影和改道后的路线，抬起才建造；第二根手指取消
-- 手机竖着拿时提示横过来，战斗暂停；在手机上点 Play 自动全屏
-- 长按按键只算一次；弹窗关闭后 0.4 秒内的点击不会误建塔
-- 系统设置了“减少动态效果”时：不抖镜头、不慢动作、金币不飞
-- 显卡重置时停住战斗并自动刷新页面
-- 单次振动不短于 35 毫秒；正在进行的大振动不会被小振动打断
-- 切到别的标签页时音乐暂停
+## Acceptance
+1. `npx tsc`, `npm test` and `npm run build` pass
+2. Complete at 1366x768 and 1920x1080, without scroll bars
+3. The AI holds every island; building nothing loses every island
+4. A whole battle can be played with mouse or keyboard
+5. No console errors
 
-## 难度
-新手机器人（随机在路边建塔）的胜率目标：第一座岛约七成，第二座约一半，第三座约两成。
-
-## 不做
-联网排行榜、账号、手机竖屏、外部美术和音频素材。手机横屏有紧凑布局，但不是主要目标。
+## Not included
+Online scores, accounts, upright phones, third-party art or audio.
