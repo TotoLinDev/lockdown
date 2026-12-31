@@ -1,39 +1,41 @@
-# Skydetour
+[![Skydetour: every tower you build redraws their road](docs/hero.jpg)](https://totolindev.github.io/skydetour/)
 
-**Play it now: https://totolindev.github.io/skydetour/** (best on a computer with a mouse; also runs on a phone held sideways)
+<h2 align="center"><a href="https://totolindev.github.io/skydetour/">▶ Play now in your browser</a></h2>
+<p align="center">Free, no download, no account. One round takes about three minutes.</p>
 
-![Dawn Reach under attack](docs/dawn.jpg)
+## They never take the road you guarded
 
-A 3D isometric tower defense for a walk-up event booth, built for the
+![A tower goes up and the whole column swings around it](docs/road.webp)
+
+Creatures pour out of a gate and march on your beacon. They are not on rails:
+**they take the road under the least fire.** Put up a tower and the whole column
+swings around it. Close that way with a wall and they must walk past your tower
+after all. A dotted line shows the new road before you pay for it.
+
+## Three islands, one round each
+
+| Dawn Reach | Amber Shelf | Storm Crown |
+|---|---|---|
+| ![Dawn Reach](docs/dawn.jpg) | ![Amber Shelf](docs/amber.jpg) | ![Storm Crown](docs/storm.jpg) |
+
+Pick any island, hold three waves, get a score. Nobody has to finish all three.
+
+- **Huge crowds.** About four hundred and fifty creatures a round, over 150 on
+  screen at once, and two bosses in the last wave
+- **Every hit lands.** Explosions flatten the grass, creatures shatter into rubble,
+  coins fly to your purse, and kills play a rising scale in tune with the music
+- **Learn by doing.** The first battle teaches one action at a time, then simply
+  carries on
+- **Beat today's best.** The day's top scores wait on the start screen
+- **Never an empty screen.** An AI commander defends the island while nobody plays,
+  and you can hand it the controls mid-battle
+- **All made of code.** Islands, creatures, sound and music are generated; there is
+  not a single image, model or audio file in the game
+
+Best on a computer with a mouse; also runs on a phone held sideways. Built for the
 Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
 
-Creatures pour out of a gate and march on your beacon across a floating island.
-They do not follow a fixed track: **they take the road that is under the least
-fire.** Every tower and wall you place redraws that road, and a dotted line shows
-the new one before you commit.
-
-| Amber Shelf | Storm Crown |
-|---|---|
-| ![Amber Shelf](docs/amber.jpg) | ![Storm Crown](docs/storm.jpg) |
-
-## Play
-
-- A guided first battle teaches the rules one action at a time; replay it with
-  **How to play** on any island
-- Under three minutes a battle: 3 waves per island, two bosses in the last one
-- 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two gates)
-- 4 towers with 3 levels each, plus walls to bend the road
-- 8 kinds of enemy, including flyers that ignore walls and healers; about
-  four hundred and fifty creatures in a full battle, over 150 on screen at once
-- Call the next wave early for bonus gold
-- AI commander: watch it play from the menu, or switch it on mid-battle
-- The paved trail follows the creatures' real road; where they stop walking,
-  the grass grows back
-- Kills play a rising scale in tune with the background music; explosions flatten
-  the grass, creatures shatter into rubble, coins fly to your purse
-- Vibration on phones that support it and on connected gamepads
-- Local top scores, with today's best on the start screen; the game returns to the
-  menu when left idle
+## Your defenses
 
 | Tower | Cost | Role |
 |---|---|---|
@@ -42,6 +44,9 @@ the new one before you commit.
 | Arc Spire | 90 | Chain lightning, ignores armor |
 | Rime Obelisk | 60 | Slows everything in range |
 | Wall | 10 | Bends the road (cannot seal it) |
+
+Every tower has three levels. Eight kinds of creature test them, including healers
+and flyers that ignore walls.
 
 ## Controls
 
@@ -52,7 +57,7 @@ road, lift to build. Keyboard shortcuts:
 |---|---|
 | `1`–`5` | Pick Ballista, Mortar, Arc Spire, Rime Obelisk, Wall |
 | `U` / `X` | Upgrade / sell the selected tower |
-| `Space` | Send the next wave |
+| `Space` | Send the next wave; early pays bonus gold |
 | `Tab` | Change speed |
 | `P` | Pause |
 | `C` | AI commander |
