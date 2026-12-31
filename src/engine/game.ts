@@ -168,23 +168,47 @@ export function dangerMap(g: Game, towers: { kind: TowerKind; c: number; r: numb
 
 const stepCost = (danger: Float64Array, i: number) => 1 + Math.min(danger[i] / 40, 2.5)
 
-/** Cheapest cost from every walkable cell to the beacon (Dijkstra, grid is tiny). */
+/** Cheapest cost from every walkable cell to the beacon (Dijkstra with a binary heap). */
 export function flowField(g: Game, danger = dangerMap(g), extraBlock = -1): Float64Array {
-  const n = g.w * g.h
-  const dist = new Float64Array(n).fill(Infinity)
-  const done = new Uint8Array(n)
+  const dist = new Float64Array(g.w * g.h).fill(Infinity)
+  const cells: number[] = [], costs: number[] = []
+  const push = (cell: number, cost: number) => {
+    let i = cells.length
+    while (i > 0) {
+      const up = (i - 1) >> 1
+      if (costs[up] <= cost) break
+      cells[i] = cells[up]; costs[i] = costs[up]
+      i = up
+    }
+    cells[i] = cell; costs[i] = cost
+  }
+  const pop = () => {
+    const top = cells[0], cell = cells.pop()!, cost = costs.pop()!, n = cells.length
+    let i = 0
+    while (n) {
+      let down = i * 2 + 1
+      if (down >= n) break
+      if (down + 1 < n && costs[down + 1] < costs[down]) down++
+      if (costs[down] >= cost) break
+      cells[i] = cells[down]; costs[i] = costs[down]
+      i = down
+    }
+    if (n) { cells[i] = cell; costs[i] = cost }
+    return top
+  }
   dist[g.core] = 0
-  for (;;) {
-    let u = -1
-    for (let i = 0; i < n; i++) if (!done[i] && dist[i] < Infinity && (u < 0 || dist[i] < dist[u])) u = i
-    if (u < 0) return dist
-    done[u] = 1
-    const through = dist[u] + stepCost(danger, u)
+  push(g.core, 0)
+  while (cells.length) {
+    const cost = costs[0], u = pop()
+    if (cost > dist[u]) continue // reached more cheaply in the meantime
+    const through = cost + stepCost(danger, u)
     for (const v of neighbours(g, u)) {
-      if (done[v] || v === extraBlock || !walkable(g, v)) continue
-      if (through < dist[v]) dist[v] = through
+      if (v === extraBlock || through >= dist[v] || !walkable(g, v)) continue
+      dist[v] = through
+      push(v, through)
     }
   }
+  return dist
 }
 
 function bestNext(g: Game, field: Float64Array, danger: Float64Array, from: number, extraBlock = -1): number {
@@ -201,20 +225,29 @@ export function reroute(g: Game): void {
   g.field = flowField(g)
 }
 
-/** Cells walked from a spawn to the beacon, optionally with a pretend building. */
-export function routeFrom(g: Game, spawn: number, pretend?: { kind: TowerKind; c: number; r: number }): number[] {
+export type Pretend = { kind: TowerKind; c: number; r: number }
+
+/** The road from every rift, and how dangerous each cell is, optionally with a pretend building. */
+export function survey(g: Game, pretend?: Pretend): { roads: number[][]; danger: Float64Array } {
   const block = pretend ? pretend.r * g.w + pretend.c : -1
-  const towers = pretend ? [...g.towers, { ...pretend, level: 0 }] : g.towers
-  const danger = dangerMap(g, towers)
+  const danger = dangerMap(g, pretend ? [...g.towers, { ...pretend, level: 0 }] : g.towers)
   const field = pretend ? flowField(g, danger, block) : g.field
-  const path = [spawn]
-  let cur = spawn
-  while (cur !== g.core && path.length <= g.w * g.h) {
-    cur = bestNext(g, field, danger, cur, block)
-    if (cur < 0) return []
-    path.push(cur)
-  }
-  return path
+  const roads = g.spawns.map(spawn => {
+    const path = [spawn]
+    let cur = spawn
+    while (cur !== g.core && path.length <= g.w * g.h) {
+      cur = bestNext(g, field, danger, cur, block)
+      if (cur < 0) return []
+      path.push(cur)
+    }
+    return path
+  })
+  return { roads, danger }
+}
+
+/** Cells walked from a spawn to the beacon, optionally with a pretend building. */
+export function routeFrom(g: Game, spawn: number, pretend?: Pretend): number[] {
+  return survey(g, pretend).roads[g.spawns.indexOf(spawn)]
 }
 
 /* ---------- commands ---------- */
@@ -315,7 +348,7 @@ export function callWave(g: Game): void {
 
 function addEnemy(g: Game, kind: EnemyKind, x: number, y: number, next: number): Enemy {
   const def = ENEMIES[kind]
-  const hp = Math.round(def.hp * g.island.hpMul * (1 + 0.17 * (g.wave - 1)))
+  const hp = Math.round(def.hp * g.island.hpMul * (1 + 0.3 * (g.wave - 1)))
   const e: Enemy = { id: g.nextId++, kind, x, y, hp, maxHp: hp, next, slow: 0, slowT: 0, remaining: 999, heading: 0 }
   g.enemies.push(e)
   g.events.push({ type: 'spawn', enemy: e })

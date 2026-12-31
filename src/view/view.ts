@@ -158,6 +158,8 @@ export class View {
   private layoutKey = ''
   private t = 0
   private shake = 0
+  /** grows with every small jolt, so an endless battle does not shake without end */
+  private tired = 0
   private punch = 0
   /** one light is kept free for muzzle flashes and explosions */
   private flash = new THREE.PointLight(0xffa050, 0, 6, 1.5)
@@ -467,7 +469,7 @@ export class View {
   handle(events: GameEvent[]) {
     const g = this.game
     const felled = events.filter(ev => ev.type === 'death').length
-    if (felled >= 3) this.shake = Math.max(this.shake, Math.min(0.24, 0.06 + felled * 0.03))
+    if (felled >= 3) this.jolt(Math.min(0.24, 0.05 + felled * 0.02))
     for (const ev of events) {
       if (ev.type === 'upgrade') {
         const p = this.at(ev.tower.c + 0.5, ev.tower.r + 0.5)
@@ -509,7 +511,7 @@ export class View {
         this.fx.ring(p.x, 0.08, p.z, ev.radius * 1.15, 0xffc078, 0.4)
         this.light(p.x, 0.9, p.z, 0xff9040, 34)
         gust(p.x, p.z, 1.1)
-        this.shake = Math.max(this.shake, 0.09)
+        this.jolt(0.09)
         // whoever lives through it is still thrown about
         for (const e of g.enemies) {
           const v = this.enemies.get(e.id), away = Math.hypot(e.x - ev.x, e.y - ev.y)
@@ -534,7 +536,7 @@ export class View {
         this.fx.ring(p.x, 0.5, p.z, 1.8, 0xff2d55, 0.5, 0.9)
         this.light(p.x, 2, p.z, 0xff2d55, 40)
         gust(p.x, p.z, 1)
-        this.shake = Math.max(this.shake, 0.2)
+        this.jolt(0.2)
       } else if (ev.type === 'waveEnd') {
         // the beacon breathes out: a wave of air runs across the whole island
         const p = this.cellPos(g.core)
@@ -605,6 +607,11 @@ export class View {
     })
   }
 
+  private jolt(power: number) {
+    this.shake = Math.max(this.shake, power >= 0.2 ? power : power / (1 + this.tired))
+    this.tired = Math.min(5, this.tired + 0.7)
+  }
+
   private light(x: number, y: number, z: number, color: number, power: number) {
     if (this.flash.intensity > power) return
     this.flash.position.set(x, y, z)
@@ -638,7 +645,7 @@ export class View {
         this.fx.shatter(p.x, 0.1, p.z, { count: 7, color: 0x7a6248, size: 0.045, speed: 1.7 })
         this.fx.ring(p.x, 0.06, p.z, 0.95, 0xfff2d8, 0.3, 0.6)
         gust(p.x, p.z, 0.9)
-        this.shake = Math.max(this.shake, 0.05)
+        this.jolt(0.05)
       }
       const settle = v.age < 1.2 && v.dropped ? Math.exp(-(v.age - 0.17) * 7) * Math.cos((v.age - 0.17) * 26) * 0.24 : 0
       v.root.scale.set(size * (1 + settle * 0.7), size * (1 - settle), size * (1 + settle * 0.7))
@@ -833,6 +840,7 @@ export class View {
     this.lights()
     this.fx.update(dt)
     this.shake = Math.max(0, this.shake - dt * 0.7)
+    this.tired = Math.max(0, this.tired - dt)
     this.camera.position.copy(this.camHome)
     if (this.shake > 0 && !still.matches) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake

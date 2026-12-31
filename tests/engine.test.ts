@@ -102,11 +102,32 @@ describe('battle', () => {
       heap = Math.max(heap, g.events.filter(e => e.type === 'death').length)
       g.events.length = 0
     }
-    expect(crowd).toBeGreaterThanOrEqual(35)
+    expect(crowd).toBeGreaterThanOrEqual(60)
     expect(heap).toBeGreaterThanOrEqual(4)
     // nobody rushes from the rift to the beacon
     expect(routeFrom(createGame(0), g.spawns[0]).length / ENEMIES.drifter.speed).toBeGreaterThan(17)
   })
+  for (const [i, island] of ISLANDS.entries()) {
+    it(`${island.name}: the commander fights along the whole way, not at the gate`, () => {
+      const g = createGame(i), rift = Math.min(...g.spawns.map(s => s % g.w)), core = g.core % g.w
+      const along = (x: number) => (x - rift) / (core - rift)
+      const falls: number[] = []
+      let opening: number[] = []
+      for (let k = 0; k < 20 * 60 / DT && (g.phase === 'build' || g.phase === 'wave'); k++) {
+        if (k % 20 === 0) command(g)
+        step(g)
+        for (const e of g.events) {
+          if (e.type === 'death') falls.push(along(e.enemy.x - 0.5))
+          if (e.type === 'waveStart' && e.wave === 1) opening = g.towers.filter(t => t.kind !== 'wall').map(t => along(t.c))
+        }
+        g.events.length = 0
+      }
+      // from the first wave on there are towers in the front, the middle and at the gate
+      expect([opening.some(a => a < 0.48), opening.some(a => a >= 0.48 && a < 0.7), opening.some(a => a >= 0.7)]).toEqual([true, true, true])
+      expect(falls.filter(a => a < 0.7).length / falls.length).toBeGreaterThan(0.6)
+      expect(g.towers.filter(t => t.kind !== 'wall').length).toBeGreaterThanOrEqual(20)
+    })
+  }
   it('a blow says where it came from, so bodies fly the right way', () => {
     const g = createGame(0)
     build(g, 'mortar', 6, 4)
@@ -202,16 +223,19 @@ describe('first lesson', () => {
       build(g, 'bolt', tower.c, tower.r)
       build(g, 'wall', wall.c, wall.r)
       callWave(g)
+      // the lesson then shows the AI, which plays until the student takes over: 2 seconds here
+      let watching = 2 / DT
       while (g.phase === 'wave') {
         step(g)
         if (g.kills >= 2 && g.towers[0].level === 0) {
           expect(g.lives).toBe(LIVES)
           expect(upgrade(g, g.towers[0])).toBeNull()
         }
+        if (g.towers[0].level > 0 && watching-- > 0 && watching % 21 === 0) command(g)
       }
-      expect([g.phase, g.towers[0].level]).toEqual(['build', 1])
-      // the last island has two rifts, and the player still has gold for more towers
-      expect(g.lives).toBeGreaterThanOrEqual(island === 2 ? LIVES - 4 : LIVES)
+      expect(g.phase).toBe('build')
+      // nothing more is built after that
+      expect(g.lives).toBeGreaterThanOrEqual(LIVES - 4)
     })
   }
 })

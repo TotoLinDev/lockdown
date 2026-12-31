@@ -350,7 +350,7 @@ function react(events: GameEvent[]) {
   if (mode === 'menu') return
   // time catches its breath when one blow fells many
   const felled = events.filter(ev => ev.type === 'death').length
-  if (felled >= 4 && !still.matches && performance.now() - lastHold > 1500) {
+  if (felled >= 6 && !still.matches && performance.now() - lastHold > 5000) {
     lastHold = performance.now()
     slowmo = Math.max(slowmo, 0.13)
   }

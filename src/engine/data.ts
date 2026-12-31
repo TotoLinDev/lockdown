@@ -102,14 +102,14 @@ export interface Group {
 }
 
 export const WAVES: Group[][] = [
-  [{ kind: 'drifter', count: 16, gap: 0.7 }],
-  [{ kind: 'drifter', count: 16, gap: 0.55 }, { kind: 'skitter', count: 14, gap: 0.3, delay: 5 }],
-  [{ kind: 'bulwark', count: 6, gap: 2 }, { kind: 'drifter', count: 22, gap: 0.45, delay: 2 }, { kind: 'gale', count: 7, gap: 0.8, delay: 7 }],
-  [{ kind: 'skitter', count: 26, gap: 0.28 }, { kind: 'drifter', count: 14, gap: 0.5, delay: 6 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
-  [{ kind: 'splitter', count: 16, gap: 0.75 }, { kind: 'gale', count: 16, gap: 0.5, delay: 5 }, { kind: 'skitter', count: 24, gap: 0.3, delay: 12 }],
-  [{ kind: 'bulwark', count: 15, gap: 0.95 }, { kind: 'mender', count: 7, gap: 1.6, delay: 2 }, { kind: 'skitter', count: 38, gap: 0.25, delay: 8 }],
-  [{ kind: 'drifter', count: 56, gap: 0.22 }, { kind: 'splitter', count: 15, gap: 0.75, delay: 4 }, { kind: 'gale', count: 20, gap: 0.5, delay: 9 }, { kind: 'mender', count: 6, gap: 1.6, delay: 6 }],
-  [{ kind: 'bulwark', count: 16, gap: 0.8 }, { kind: 'drifter', count: 44, gap: 0.25, delay: 4 }, { kind: 'mender', count: 8, gap: 1.3, delay: 4 }, { kind: 'tempest', count: 2, gap: 10, delay: 6 }, { kind: 'gale', count: 20, gap: 0.4, delay: 12 }],
+  [{ kind: 'drifter', count: 30, gap: 0.36 }],
+  [{ kind: 'drifter', count: 42, gap: 0.26 }, { kind: 'skitter', count: 34, gap: 0.16, delay: 5 }],
+  [{ kind: 'bulwark', count: 12, gap: 1 }, { kind: 'drifter', count: 60, gap: 0.2, delay: 2 }, { kind: 'gale', count: 18, gap: 0.4, delay: 7 }],
+  [{ kind: 'skitter', count: 60, gap: 0.13 }, { kind: 'drifter', count: 50, gap: 0.2, delay: 4 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
+  [{ kind: 'splitter', count: 30, gap: 0.4 }, { kind: 'gale', count: 28, gap: 0.3, delay: 5 }, { kind: 'skitter', count: 56, gap: 0.15, delay: 10 }],
+  [{ kind: 'bulwark', count: 30, gap: 0.45 }, { kind: 'mender', count: 12, gap: 1, delay: 2 }, { kind: 'skitter', count: 80, gap: 0.12, delay: 5 }],
+  [{ kind: 'drifter', count: 100, gap: 0.14 }, { kind: 'splitter', count: 24, gap: 0.5, delay: 4 }, { kind: 'gale', count: 32, gap: 0.35, delay: 8 }, { kind: 'mender', count: 10, gap: 1, delay: 6 }],
+  [{ kind: 'bulwark', count: 26, gap: 0.5 }, { kind: 'drifter', count: 80, gap: 0.16, delay: 4 }, { kind: 'mender', count: 12, gap: 0.9, delay: 4 }, { kind: 'tempest', count: 3, gap: 6, delay: 6 }, { kind: 'gale', count: 32, gap: 0.3, delay: 12 }],
 ]
 
 export type Biome = 'dawn' | 'amber' | 'storm'
@@ -125,7 +125,7 @@ export interface Island {
 
 export const ISLANDS: Island[] = [
   {
-    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 300,
+    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 520,
     map: [
       '    ....TT....   ',
       '  T.....##.....  ',
@@ -141,7 +141,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 330,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 560,
     map: [
       '..T......        ',
       'S.........T      ',
@@ -157,7 +157,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 360,
+    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 620,
     map: [
       '  .....T.....    ',
       'S.......#......  ',

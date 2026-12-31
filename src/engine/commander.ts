@@ -3,15 +3,38 @@
  * hold the line for a player. Plain heuristics, deterministic.
  */
 import { TOWERS, type TowerKind } from './data'
-import { build, canBuild, dangerMap, routeFrom, sell, upgrade, upgradeCost, type Game, type Tower } from './game'
+import { build, canBuild, sell, survey, upgrade, upgradeCost, type Game, type Pretend, type Tower } from './game'
 
-const PLAN: TowerKind[] = ['bolt', 'bolt', 'mortar', 'frost', 'arc', 'bolt', 'arc', 'mortar', 'bolt', 'arc', 'frost', 'mortar']
+const PLAN: TowerKind[] = ['bolt', 'mortar', 'bolt', 'arc', 'mortar', 'bolt', 'frost', 'arc', 'bolt', 'mortar']
+/** beyond this many it only upgrades */
+const ENOUGH = 28
+
+/**
+ * The land between rift (0) and beacon (1) in three belts. The first belt leaves the
+ * crowd room to march out and be seen; from there on the fight runs the whole way.
+ */
+const BELTS = [{ from: 0.28, to: 0.48, share: 1 }, { from: 0.48, to: 0.7, share: 1.2 }, { from: 0.7, to: 1, share: 0.8 }]
+
+/** How far along the way a column lies, seen from the nearest rift. */
+function along(g: Game, c: number): number {
+  const start = Math.min(...g.spawns.map(s => s % g.w)), end = g.core % g.w
+  return (c - start) / (end - start)
+}
+
+/** The belt that has had the least gold for its share. */
+function neediest(g: Game): { from: number; to: number }[] {
+  const spent = BELTS.map(b => g.towers.reduce((sum, t) => {
+    const at = along(g, t.c)
+    return t.kind !== 'wall' && at >= b.from && at < b.to ? sum + t.spent : sum
+  }, 0) / b.share)
+  return BELTS.map((belt, i) => ({ belt, spent: spent[i] })).sort((a, b) => a.spent - b.spent).map(x => x.belt)
+}
 
 /** Road cells, plus the straight line flyers take. */
 function hotCells(g: Game): Map<number, number> {
   const hot = new Map<number, number>()
+  for (const i of survey(g).roads.flat()) hot.set(i, (hot.get(i) ?? 0) + 1)
   for (const s of g.spawns) {
-    for (const i of routeFrom(g, s)) hot.set(i, (hot.get(i) ?? 0) + 1)
     const x0 = s % g.w, y0 = Math.floor(s / g.w), x1 = g.core % g.w, y1 = Math.floor(g.core / g.w)
     const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
     for (let k = 0; k <= n; k++) {
@@ -34,26 +57,23 @@ function coverage(g: Game, hot: Map<number, number>, c: number, r: number, range
  * Total fire a walker would soak up on the road it picks *after* we build.
  * Walkers dodge danger, so judging today's road is not enough.
  */
-function exposure(g: Game, pretend?: { kind: TowerKind; c: number; r: number }): number {
-  const danger = dangerMap(g, pretend ? [...g.towers, { ...pretend, level: 0 }] : g.towers)
-  let total = 0
-  for (const s of g.spawns) {
-    for (const i of routeFrom(g, s, pretend)) total += Math.min(danger[i], 160)
-  }
-  return total
+function exposure({ roads, danger }: ReturnType<typeof survey>): number {
+  const fire = roads.map(road => road.reduce((sum, i) => sum + Math.min(danger[i], 160), 0))
+  // a second rift is only held if its own road is under fire too
+  return fire.reduce((a, b) => a + b, 0) + (fire.length > 1 ? Math.min(...fire) * 3 : 0)
 }
 
-function bestSpot(g: Game, kind: TowerKind): { c: number; r: number } | null {
+function bestSpot(g: Game, kind: TowerKind, belt: { from: number; to: number }): { c: number; r: number } | null {
   const hot = hotCells(g)
   const range = TOWERS[kind].levels[0].range
   const spots: { c: number; r: number; score: number }[] = []
   for (let r = 0; r < g.h; r++) {
     for (let c = 0; c < g.w; c++) {
       if (g.tiles[r * g.w + c] !== 1 || g.at[r * g.w + c]) continue
-      let value = coverage(g, hot, c, r, range + 1)
+      const at = along(g, c)
+      if (at < belt.from || at >= belt.to) continue
+      const value = coverage(g, hot, c, r, range + 0.5)
       if (!value) continue
-      // hold the line closer to the beacon, where every road meets
-      value -= Math.hypot(c - g.core % g.w, r - Math.floor(g.core / g.w)) * 0.5
       spots.push({ c, r, score: value })
     }
   }
@@ -65,7 +85,7 @@ function bestSpot(g: Game, kind: TowerKind): { c: number; r: number } | null {
     if (tried >= 36) break
     if (canBuild(g, kind, s.c, s.r, true) !== null) continue
     tried++
-    let value = exposure(g, { kind, c: s.c, r: s.r }) + s.score * 4
+    let value = exposure(survey(g, { kind, c: s.c, r: s.r })) + s.score * 4
     for (const t of g.towers) {
       if (t.kind !== 'wall' && Math.hypot(t.c - s.c, t.r - s.r) < 2.5) value += 25
     }
@@ -76,17 +96,18 @@ function bestSpot(g: Game, kind: TowerKind): { c: number; r: number } | null {
 
 /** A wall that keeps walkers under fire for longer. */
 function bestWall(g: Game): { c: number; r: number } | null {
-  const length = (pretend?: { kind: TowerKind; c: number; r: number }) =>
-    g.spawns.reduce((sum, s) => sum + routeFrom(g, s, pretend).length, 0)
-  const baseLength = length(), baseFire = exposure(g)
+  const now = survey(g)
+  const steps = (roads: number[][]) => roads.reduce((sum, road) => sum + road.length, 0)
+  const value = (view: typeof now) => steps(view.roads) * 30 + exposure(view)
+  const base = value(now)
   let best: { c: number; r: number } | null = null
   let gain = 60
-  const road = new Set(g.spawns.flatMap(s => routeFrom(g, s)))
+  const road = new Set(now.roads.flat())
   for (const i of road) {
     const c = i % g.w, r = Math.floor(i / g.w)
     if (canBuild(g, 'wall', c, r, true) !== null) continue
-    const pretend = { kind: 'wall' as const, c, r }
-    const d = (length(pretend) - baseLength) * 30 + exposure(g, pretend) - baseFire
+    const pretend: Pretend = { kind: 'wall', c, r }
+    const d = value(survey(g, pretend)) - base
     if (d > gain) { gain = d; best = { c, r } }
   }
   return best
@@ -103,10 +124,12 @@ export function command(g: Game): void {
     if (spot) { build(g, 'wall', spot.c, spot.r); return }
   }
 
+  const hot = hotCells(g)
+  const worth = (t: Tower) => coverage(g, hot, t.c, t.r, TOWERS[t.kind].levels[t.level].range)
   const upgradable = armed
     .filter(t => upgradeCost(t) !== null)
-    .sort((a, b) => a.level - b.level || worth(g, b) - worth(g, a))
-  const wantUpgrade = armed.length >= 5 && upgradable.length > 0 && (armed.length >= PLAN.length || sumLevels(armed) < armed.length * 1.1)
+    .sort((a, b) => a.level - b.level || worth(b) - worth(a))
+  const wantUpgrade = upgradable.length > 0 && (armed.length >= ENOUGH || sumLevels(armed) < (armed.length - 5) * 0.8)
 
   if (wantUpgrade) {
     upgrade(g, upgradable[0])
@@ -114,7 +137,8 @@ export function command(g: Game): void {
   }
   const kind = PLAN[armed.length % PLAN.length]
   if (g.gold < TOWERS[kind].cost[0]) return
-  const spot = bestSpot(g, kind)
+  let spot: { c: number; r: number } | null = null
+  for (const belt of neediest(g)) if ((spot = bestSpot(g, kind, belt))) break
   if (spot) build(g, kind, spot.c, spot.r)
   else if (upgradable.length) upgrade(g, upgradable[0])
   else {
@@ -125,7 +149,3 @@ export function command(g: Game): void {
 }
 
 const sumLevels = (towers: Tower[]) => towers.reduce((s, t) => s + t.level, 0)
-
-function worth(g: Game, t: Tower): number {
-  return coverage(g, hotCells(g), t.c, t.r, TOWERS[t.kind].levels[t.level].range)
-}

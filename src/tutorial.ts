@@ -15,7 +15,7 @@ export interface Spot { c: number; r: number }
 export const LESSONS: { tower: Spot; wall: Spot }[] = [
   { tower: { c: 8, r: 7 }, wall: { c: 10, r: 3 } },
   { tower: { c: 9, r: 3 }, wall: { c: 9, r: 7 } },
-  { tower: { c: 15, r: 2 }, wall: { c: 14, r: 5 } },
+  { tower: { c: 4, r: 10 }, wall: { c: 3, r: 6 } },
 ]
 
 export type Act = { kind: TowerKind } | { cell: Spot } | 'call' | 'upgrade' | 'speed' | 'auto'
