@@ -1,8 +1,8 @@
 {
-  "name": "lockdown",
+  "name": "skydetour",
   "private": true,
   "version": "1.0.0",
-  "description": "Lockdown: Skyhold, a 3D tower defense where creatures take the road under the least fire",
+  "description": "Skydetour, a 3D tower defense where creatures take the road under the least fire",
   "license": "MIT",
   "type": "module",
   "scripts": {

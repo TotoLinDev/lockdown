@@ -1,4 +1,4 @@
-# Lockdown: Skyhold specification
+# Skydetour specification
 
 Numbers live in `src/engine/data.ts`; this file holds only rules and acceptance criteria.
 
@@ -6,7 +6,7 @@ Numbers live in `src/engine/data.ts`; this file holds only rules and acceptance 
 Someone walking past a booth understands the game at once, plays a round and wants another. Category: Event Mini Game.
 
 ## Core
-- Floating islands on a grid. Creatures come out of a rift and march on the beacon, which has 40 health
+- Floating islands on a grid. Creatures come out of a gate and march on the beacon, which has 40 health
 - **Signature rule: walkers take the road under the least fire.** Every tower or wall redraws the road; the new one is previewed before placing
 - The road can never be sealed, and nothing can be built under a creature
 - Flyers go straight for the beacon and ignore walls
@@ -22,13 +22,13 @@ Someone walking past a booth understands the game at once, plays a round and wan
 ## Content
 - Towers: Ballista, Mortar (ground only), Arc Spire (chains, ignores armor), Rime Obelisk (slows), Wall
 - Creatures: Drifter, Skitter, Bulwark, Splitter, Mote, Gale Ray, Mender, Tempest
-- Islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
-- AI commander: plays behind the menu and can be switched on or off in a battle. It spreads its gold over three belts along the road, always strengthens the weakest one, covers every rift, builds up to about 28 towers and then only upgrades
+- Islands: Dawn Reach, Amber Shelf, Storm Crown (two gates)
+- AI commander: plays behind the menu and can be switched on or off in a battle. It spreads its gold over three belts along the road, always strengthens the weakest one, covers every gate, builds up to about 28 towers and then only upgrades
 
 ## First lesson
 - Starts by itself the first time Play is pressed on the first island; How to play repeats it on the chosen island; it can be skipped at any time
 - Runs inside a real battle, which carries on when the lesson ends
-- Steps: rift and beacon, pick a Ballista, place it by the road, see the road move, pick a Wall, close the way around, send the wave, see kills pay gold, select the tower, upgrade it, change speed, let the AI play, take over again
+- Steps: gate and beacon, pick a Ballista, place it by the road, see the road move, pick a Wall, close the way around, send the wave, see kills pay gold, select the tower, upgrade it, change speed, let the AI play, take over again
 - Trying the AI in the lesson does not cost the player a ranking; afterwards speed is 1x and the AI is off
 - Each step allows only the action it teaches; the battle waits while text is read
 - New creatures are introduced in the build phase before they appear

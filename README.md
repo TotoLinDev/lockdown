@@ -1,4 +1,4 @@
-# Lockdown: Skyhold
+# Skydetour
 
 **Play it now: https://totolindev.github.io/lockdown/** (best on a computer with a mouse; also runs on a phone held sideways)
 
@@ -7,7 +7,7 @@
 A 3D isometric tower defense for a walk-up event booth, built for the
 Cloud9 x JetBrains "Sky's The Limit" hackathon (Event Mini Game track).
 
-Creatures pour out of a rift and march on your beacon across a floating island.
+Creatures pour out of a gate and march on your beacon across a floating island.
 They do not follow a fixed track: **they take the road that is under the least
 fire.** Every tower and wall you place redraws that road, and a dotted line shows
 the new one before you commit.
@@ -21,7 +21,7 @@ the new one before you commit.
 - A guided first battle teaches the rules one action at a time; replay it with
   **How to play** on any island
 - About five minutes a battle: 5 waves per island, bosses on waves 3 and 5
-- 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
+- 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two gates)
 - 4 towers with 3 levels each, plus walls to bend the road
 - 8 kinds of enemy, including flyers that ignore walls and healers; about
   seven hundred creatures in a full battle, over a hundred on screen at once

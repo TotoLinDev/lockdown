@@ -1,0 +1,11 @@
+Rename the game from "Lockdown: Skyhold" to "Skydetour".
+
+Change:
+- index.html: the <title>, og:title and the start screen heading. The heading becomes a single <h1>Skydetour</h1>; remove the "Skyhold" <h2> and any CSS only it used.
+- README.md and SPEC.md headings, the package.json name ("skydetour") and description, the name fields in package-lock.json, and the holder in LICENSE ("Skydetour contributors").
+- Browser storage keys: every key starting with "lockdown." now starts with "skydetour." and drops the "skyhold" part.
+- Text the player reads, README.md and SPEC.md: say "gate" instead of "rift". Keep internal identifiers as they are.
+
+Do not change: any URL containing totolindev.github.io/lockdown or github.com, anything in .idea, AI_SHOWCASE.md, and the files ignored by git.
+
+Finish by searching the project for "lockdown", "skyhold" and "rift" and list what is left and why.

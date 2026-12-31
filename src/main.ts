@@ -58,7 +58,7 @@ const seen = new Set<EnemyKind>()
 let steps = lessonFor(0)
 /** current tutorial step, or -1 */
 let lesson = -1
-const TAUGHT = 'lockdown.skyhold.taught'
+const TAUGHT = 'skydetour.taught'
 
 /* ---------- screens ---------- */
 

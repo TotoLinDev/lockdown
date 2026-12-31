@@ -16,7 +16,7 @@ let bus: AudioNode | null = null
 let echo: AudioNode | null = null
 let music: GainNode | null = null
 let noise: AudioBuffer | null = null
-let muted = readFlag('lockdown.muted')
+let muted = readFlag('skydetour.muted')
 const last = new Map<string, number>()
 
 /** Root note, chord progression in semitones, and how open the air sounds. */
@@ -37,7 +37,7 @@ const note = (step: number, octave = 0) => {
 export const isMuted = () => muted
 export function toggleMute() {
   muted = !muted
-  writeFlag('lockdown.muted', muted)
+  writeFlag('skydetour.muted', muted)
   if (out && ctx) out.gain.setTargetAtTime(muted ? 0 : LEVEL, ctx.currentTime, 0.02)
 }
 

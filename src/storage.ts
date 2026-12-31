@@ -1,7 +1,7 @@
 /** Local leaderboard. The game must keep working when storage is unavailable. */
 export interface RankEntry { n: string; s: number }
 
-const KEY = 'lockdown.skyhold.ranks.5'
+const KEY = 'skydetour.ranks.5'
 
 export function loadRanks(): { list: RankEntry[]; err: boolean } {
   let raw: string | null

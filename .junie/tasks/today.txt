@@ -1,0 +1,14 @@
+Show today's best scores on the start screen, so people passing the booth see a score to beat.
+
+Storage (src/storage.ts):
+- RankEntry gets an optional field d, the local date as YYYY-MM-DD. Old entries without d must still load.
+- Add a pure function that returns today's five best entries, highest first.
+- Add a pure function that decides what to keep when saving: the five best of all time plus the five best of today, without duplicates.
+
+Game (src/main.ts, index.html, src/style.css):
+- Saving initials stores the date. The initials form also appears when a score makes today's top five, even if it misses the all-time top five.
+- The end screen keeps showing the all-time top five.
+- The start screen shows a small panel in the top right corner, using the existing "panel" style: the heading "Today", then initials and scores. Hide it when there are no scores today, when storage is blocked, and on screens up to 520px high.
+- It updates when the start screen opens.
+
+Add tests/storage.test.ts covering: old entries without a date, ties, a new day, what is kept when saving, and broken stored data.

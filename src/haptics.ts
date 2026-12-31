@@ -9,7 +9,7 @@
 import type { GameEvent } from './engine/game'
 import { readFlag, writeFlag } from './storage'
 
-const OFF = 'lockdown.still'
+const OFF = 'skydetour.still'
 let off = readFlag(OFF)
 let busyUntil = 0
 let running = 0

@@ -43,7 +43,7 @@ const towerAt = (g: Game, s: Spot) => g.at[s.r * g.w + s.c]
 export const lessonFor = (island: number): Step[] => {
   const { tower, wall } = LESSONS[island]
   return [
-    { text: 'Creatures pour out of the rift and march on your beacon. Stop them.', next: 'Next', at: ['beacon', 'rift'], bright: true },
+    { text: 'Creatures pour out of the gate and march on your beacon. Stop them.', next: 'Next', at: ['beacon', 'rift'], bright: true },
     { text: 'Pick the Ballista.', at: [{ ui: '[data-kind=bolt]' }], allow: picks('bolt'), done: (_, kind) => kind === 'bolt' },
     { text: 'Build it here, next to their road.', at: [{ cell: tower }], allow: cell(tower), done: g => !!towerAt(g, tower) },
     { text: 'See the arrows? The road moved. Creatures always look for a way around your towers.', next: 'Next', at: [{ cell: wall }], bright: true },
