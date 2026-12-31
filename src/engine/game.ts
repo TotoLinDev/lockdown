@@ -512,7 +512,7 @@ export function step(g: Game): void {
     }
   }
   if (!g.queue.length && !g.enemies.length) {
-    const bonus = 30 + g.wave * 8
+    const bonus = 60 + g.wave * 20
     g.gold += bonus
     g.shots = []
     g.events.push({ type: 'waveEnd', wave: g.wave, bonus })

@@ -176,3 +176,6 @@ middle instead of only at the beacon; and tougher creatures.
 - The author found that "How to play" always jumped to the first island. Each
   island now has its own lesson.
 - The author played the result and confirmed the difficulty.
+- Checked against the category description ("quick rounds"), a battle of eight to
+  nine minutes was too long. Each island now has five waves instead of eight and
+  takes about five to six minutes at normal speed.

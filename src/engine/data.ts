@@ -95,7 +95,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
 }
 
 /** Health in each wave compared with the first, which stays easy for newcomers. */
-export const TOUGHNESS = [1, 3, 3.8, 4.2, 5.4, 6.5, 8, 9.5]
+export const TOUGHNESS = [1, 2.4, 2.8, 4, 5.5]
 
 export interface Group {
   kind: EnemyKind
@@ -106,13 +106,10 @@ export interface Group {
 
 export const WAVES: Group[][] = [
   [{ kind: 'drifter', count: 30, gap: 0.36 }],
-  [{ kind: 'drifter', count: 42, gap: 0.26 }, { kind: 'skitter', count: 34, gap: 0.16, delay: 5 }],
-  [{ kind: 'bulwark', count: 12, gap: 1 }, { kind: 'drifter', count: 60, gap: 0.2, delay: 2 }, { kind: 'gale', count: 18, gap: 0.4, delay: 7 }],
-  [{ kind: 'skitter', count: 60, gap: 0.13 }, { kind: 'drifter', count: 50, gap: 0.2, delay: 4 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
-  [{ kind: 'splitter', count: 30, gap: 0.4 }, { kind: 'gale', count: 28, gap: 0.3, delay: 5 }, { kind: 'skitter', count: 56, gap: 0.15, delay: 10 }],
-  [{ kind: 'bulwark', count: 30, gap: 0.45 }, { kind: 'mender', count: 12, gap: 1, delay: 2 }, { kind: 'skitter', count: 80, gap: 0.12, delay: 5 }],
-  [{ kind: 'drifter', count: 100, gap: 0.14 }, { kind: 'splitter', count: 24, gap: 0.5, delay: 4 }, { kind: 'gale', count: 32, gap: 0.35, delay: 8 }, { kind: 'mender', count: 10, gap: 1, delay: 6 }],
-  [{ kind: 'bulwark', count: 26, gap: 0.5 }, { kind: 'drifter', count: 80, gap: 0.16, delay: 4 }, { kind: 'mender', count: 12, gap: 0.9, delay: 4 }, { kind: 'tempest', count: 3, gap: 6, delay: 6 }, { kind: 'gale', count: 32, gap: 0.3, delay: 12 }],
+  [{ kind: 'drifter', count: 42, gap: 0.26 }, { kind: 'skitter', count: 40, gap: 0.16, delay: 5 }, { kind: 'gale', count: 16, gap: 0.4, delay: 8 }],
+  [{ kind: 'skitter', count: 50, gap: 0.15 }, { kind: 'bulwark', count: 12, gap: 0.9, delay: 2 }, { kind: 'drifter', count: 50, gap: 0.2, delay: 4 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
+  [{ kind: 'splitter', count: 30, gap: 0.4 }, { kind: 'mender', count: 10, gap: 1, delay: 3 }, { kind: 'gale', count: 28, gap: 0.3, delay: 6 }, { kind: 'skitter', count: 60, gap: 0.14, delay: 8 }],
+  [{ kind: 'drifter', count: 100, gap: 0.14 }, { kind: 'bulwark', count: 24, gap: 0.5, delay: 2 }, { kind: 'splitter', count: 16, gap: 0.6, delay: 5 }, { kind: 'mender', count: 12, gap: 0.9, delay: 5 }, { kind: 'tempest', count: 2, gap: 7, delay: 7 }, { kind: 'gale', count: 32, gap: 0.3, delay: 11 }],
 ]
 
 export type Biome = 'dawn' | 'amber' | 'storm'
@@ -144,7 +141,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 0.8, gold: 560,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 560,
     map: [
       '..T......        ',
       'S.........T      ',

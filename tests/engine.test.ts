@@ -120,7 +120,7 @@ describe('battle', () => {
         for (const e of g.events) {
           if (e.type === 'death') {
             falls.push(along(e.enemy.x - 0.5))
-            if (g.wave >= 7 && e.enemy.kind !== 'mote') endured.push((g.tick - (firstHit.get(e.enemy.id) ?? g.tick)) * DT)
+            if (g.wave >= WAVES.length - 1 && e.enemy.kind !== 'mote') endured.push((g.tick - (firstHit.get(e.enemy.id) ?? g.tick)) * DT)
           }
           if (e.type === 'waveStart' && e.wave === 1) opening = g.towers.filter(t => t.kind !== 'wall').map(t => along(t.c))
         }
@@ -153,7 +153,7 @@ describe('battle', () => {
   })
   it('flyers ignore walls', () => {
     const g = createGame(0)
-    g.wave = 2
+    g.wave = 1
     callWave(g)
     for (let i = 0; i < 12 / DT; i++) step(g)
     const ray = g.enemies.find(e => ENEMIES[e.kind].flies)!

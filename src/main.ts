@@ -173,7 +173,7 @@ function endLesson() {
   $('hud').classList.remove('teaching')
   kind = 'bolt'
   selected = null
-  banner(game.island.name, 'Hold the beacon for 8 waves')
+  banner(game.island.name, `Hold the beacon for ${WAVES.length} waves`)
 }
 
 function nextLesson() {

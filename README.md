@@ -20,11 +20,11 @@ the new one before you commit.
 
 - A guided first battle teaches the rules one action at a time; replay it with
   **How to play** on any island
-- 8 waves per island, bosses on waves 4 and 8
+- About five minutes a battle: 5 waves per island, bosses on waves 3 and 5
 - 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
 - 4 towers with 3 levels each, plus walls to bend the road
-- 8 kinds of enemy, including flyers that ignore walls and healers; about a
-  thousand creatures in a full battle, over a hundred on screen at once
+- 8 kinds of enemy, including flyers that ignore walls and healers; about
+  seven hundred creatures in a full battle, over a hundred on screen at once
 - Call the next wave early for bonus gold
 - AI commander: watch it play from the menu, or switch it on mid-battle
 - The paved trail follows the creatures' real road; where they stop walking,
