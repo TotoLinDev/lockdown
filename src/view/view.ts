@@ -351,6 +351,14 @@ export class View {
   pick(clientX: number, clientY: number): Cell | null {
     const rect = this.canvas.getBoundingClientRect()
     const ndc = new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1)
+    const over = this.building(ndc), ground = this.ground(ndc)
+    if (!over || !ground || over.c === ground.c && over.r === ground.r) return over ?? ground
+    // tall buildings can hide the ground behind them completely; such a cell still gets its own spot
+    return this.hidden(ground) ? ground : over
+  }
+
+  /** The nearest building under a point on the screen. */
+  private building(ndc: THREE.Vector2): Cell | null {
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, this.camera)
     // one solid block per building: a click between two timbers still means the tower
@@ -366,11 +374,32 @@ export class View {
       const far = at.distanceTo(ray.ray.origin)
       if (far < nearest) { nearest = far; found = { c: t.c, r: t.r } }
     }
-    if (found) return found
+    return found
+  }
+
+  /** The cell of the map under a point on the screen, whatever stands in front of it. */
+  private ground(ndc: THREE.Vector2): Cell | null {
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, this.camera)
     const point = new THREE.Vector3()
     if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) return null
     const c = Math.floor(point.x + this.game.w / 2), r = Math.floor(point.z + this.game.h / 2)
     return c >= 0 && r >= 0 && c < this.game.w && r < this.game.h ? { c, r } : null
+  }
+
+  /** Is there no way to point at this cell because of the buildings in front of it? */
+  private hidden({ c, r }: Cell): boolean {
+    const g = this.game, i = r * g.w + c
+    if (g.tiles[i] !== 1) return false
+    // a building can also be pointed at by its body
+    for (const height of g.at[i] ? [0.02, 0.35, 0.7] : [0]) {
+      for (let k = 0; k < 9; k++) {
+        const v = this.at(c + 0.14 + (k % 3) * 0.36, r + 0.14 + Math.floor(k / 3) * 0.36, height).project(this.camera)
+        const over = this.building(new THREE.Vector2(v.x, v.y))
+        if (!over || over.c === c && over.r === r) return false
+      }
+    }
+    return true
   }
 
   /** Ghost building, its range, and the road walkers would take if it were real. */
