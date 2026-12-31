@@ -1,6 +1,6 @@
 # Skydetour
 
-**Play it now: https://totolindev.github.io/lockdown/** (best on a computer with a mouse; also runs on a phone held sideways)
+**Play it now: https://totolindev.github.io/skydetour/** (best on a computer with a mouse; also runs on a phone held sideways)
 
 ![Dawn Reach under attack](docs/dawn.jpg)
 
