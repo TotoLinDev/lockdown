@@ -8,7 +8,9 @@ Lockdown: Skyhold 功能完整。你在电脑上完整玩过一遍（改画面�
 ## 合规核对（2026-12-31，对照官方规则存档页）
 - 每座岛 8 波改成 5 波（官方描述要求 quick rounds）：AI 打完约 5-6 分钟，三座岛零损失；波末金币提高；排行榜改用新的存储位置，旧分数不混入。`npx vitest run` 45/45（本地，未推送）
 - MIT 许可证能被 GitHub 识别；补了 public/licenses.txt（three.js、Jost）
-- 【待定】名字：Lockdown 是 VALORANT 里 Killjoy 的大招名；Skyhold 有同名塔防游戏，也是龙腾世纪里的城堡。规则要求原创名字，建议改名，候选 Skydetour / Swerveguard / Bendroad
+- 名字：Lockdown 是 VALORANT 里 Killjoy 的大招名；Skyhold 有同名塔防游戏。你已确定改名为 **Skydetour**，由你在 WebStorm 里用 Junie 完成
+- 【待做】同样用 Junie：首页显示今日排行榜
+- 【待做】改名后把仓库和试玩页地址一起改（需要你授权），中文内部文档附英文或移出仓库
 - 【待做】JetBrains 工具使用太少：目前只有 WebStorm 跑测试和检查代码。它是资格项，也是五项评分之一
 - 【待改】GitHub 仓库简介还写着 One-minute tower-defense puzzle
 
