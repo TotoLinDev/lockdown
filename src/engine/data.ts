@@ -86,16 +86,19 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   drifter: { name: 'Drifter', hp: 42, speed: 0.9, armor: 0, bounty: 3, leak: 1, trait: 'Walks the safest road' },
   skitter: { name: 'Skitter', hp: 32, speed: 1.55, armor: 0, bounty: 2, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
-  bulwark: { name: 'Bulwark', hp: 130, speed: 0.6, armor: 3, bounty: 10, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
+  bulwark: { name: 'Bulwark', hp: 130, speed: 0.65, armor: 3, bounty: 10, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
   splitter: { name: 'Splitter', hp: 90, speed: 0.78, armor: 0, bounty: 6, leak: 2, splits: 4, trait: 'Breaks into motes. A Mortar hits them all' },
   mote: { name: 'Mote', hp: 16, speed: 1.2, armor: 0, bounty: 1, leak: 1, trait: 'Small and quick' },
   gale: { name: 'Gale Ray', hp: 36, speed: 1, armor: 0, bounty: 4, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
   mender: { name: 'Mender', hp: 90, speed: 0.78, armor: 0, bounty: 8, leak: 1, heals: 8, trait: 'Heals the creatures around it' },
-  tempest: { name: 'Tempest', hp: 1100, speed: 0.48, armor: 3, bounty: 110, leak: 20, boss: true, trait: 'Boss. Costs 20 health if it gets in' },
+  tempest: { name: 'Tempest', hp: 800, speed: 0.55, armor: 3, bounty: 110, leak: 15, boss: true, trait: 'Boss. Costs 15 health if it gets in' },
 }
 
 /** Health in each wave compared with the first, which stays easy for newcomers. */
-export const TOUGHNESS = [1, 2.4, 2.8, 4, 5.5]
+export const TOUGHNESS = [1, 2.4, 4.6]
+
+/** Gold for clearing each wave: enough to rebuild the whole defense for the next one. */
+export const WAVE_BONUS = [190, 760, 200]
 
 export interface Group {
   kind: EnemyKind
@@ -104,12 +107,11 @@ export interface Group {
   delay?: number
 }
 
+// Three waves, so that one island fits into three minutes.
 export const WAVES: Group[][] = [
-  [{ kind: 'drifter', count: 30, gap: 0.36 }],
-  [{ kind: 'drifter', count: 42, gap: 0.26 }, { kind: 'skitter', count: 40, gap: 0.16, delay: 5 }, { kind: 'gale', count: 16, gap: 0.4, delay: 8 }],
-  [{ kind: 'skitter', count: 50, gap: 0.15 }, { kind: 'bulwark', count: 12, gap: 0.9, delay: 2 }, { kind: 'drifter', count: 50, gap: 0.2, delay: 4 }, { kind: 'tempest', count: 1, gap: 1, delay: 8 }],
-  [{ kind: 'splitter', count: 30, gap: 0.4 }, { kind: 'mender', count: 10, gap: 1, delay: 3 }, { kind: 'gale', count: 28, gap: 0.3, delay: 6 }, { kind: 'skitter', count: 60, gap: 0.14, delay: 8 }],
-  [{ kind: 'drifter', count: 100, gap: 0.14 }, { kind: 'bulwark', count: 24, gap: 0.5, delay: 2 }, { kind: 'splitter', count: 16, gap: 0.6, delay: 5 }, { kind: 'mender', count: 12, gap: 0.9, delay: 5 }, { kind: 'tempest', count: 2, gap: 7, delay: 7 }, { kind: 'gale', count: 32, gap: 0.3, delay: 11 }],
+  [{ kind: 'drifter', count: 36, gap: 0.27 }],
+  [{ kind: 'drifter', count: 56, gap: 0.2 }, { kind: 'bulwark', count: 8, gap: 0.8, delay: 1 }, { kind: 'skitter', count: 50, gap: 0.15, delay: 4 }, { kind: 'gale', count: 18, gap: 0.33, delay: 7 }],
+  [{ kind: 'drifter', count: 94, gap: 0.21 }, { kind: 'bulwark', count: 16, gap: 0.6, delay: 1 }, { kind: 'tempest', count: 2, gap: 3, delay: 2 }, { kind: 'splitter', count: 20, gap: 0.7, delay: 3 }, { kind: 'mender', count: 8, gap: 1.2, delay: 4 }, { kind: 'gale', count: 26, gap: 0.42, delay: 8 }, { kind: 'skitter', count: 50, gap: 0.17, delay: 11 }],
 ]
 
 export type Biome = 'dawn' | 'amber' | 'storm'
@@ -125,7 +127,7 @@ export interface Island {
 
 export const ISLANDS: Island[] = [
   {
-    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.8, gold: 520,
+    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.8, gold: 560,
     map: [
       '    ....TT....   ',
       '  T.....##.....  ',
@@ -141,7 +143,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 560,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.92, gold: 550,
     map: [
       '..T......        ',
       'S.........T      ',
@@ -157,7 +159,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Storm Crown', biome: 'storm', hpMul: 0.85, gold: 620,
+    name: 'Storm Crown', biome: 'storm', hpMul: 0.85, gold: 610,
     map: [
       '  .....T.....    ',
       'S.......#......  ',
@@ -175,5 +177,5 @@ export const ISLANDS: Island[] = [
 ]
 
 export const LIVES = 40
-export const FIRST_BUILD_TIME = 30
-export const BUILD_TIME = 16
+export const FIRST_BUILD_TIME = 20
+export const BUILD_TIME = 10

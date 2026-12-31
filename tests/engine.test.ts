@@ -92,6 +92,21 @@ describe('battle', () => {
       expect({ phase: g.phase, wave: g.wave, lives: g.lives > 0 }).toEqual({ phase: 'won', wave: WAVES.length, lives: true })
     })
   }
+  for (const [i, island] of ISLANDS.entries()) {
+    it(`${island.name}: fits into three minutes, and holds however fast the commander thinks`, () => {
+      for (const pace of [18, 20, 21, 22, 24]) {
+        const g = createGame(i)
+        // nobody calls a wave early here, so this is the long way round
+        while (g.phase === 'build' || g.phase === 'wave') {
+          if (g.tick % pace === 0) command(g)
+          step(g)
+          g.events.length = 0
+        }
+        expect({ pace, phase: g.phase }).toEqual({ pace, phase: 'won' })
+        expect(g.tick * DT).toBeLessThan(175)
+      }
+    })
+  }
   it('fills the road: slow crowds that fall in heaps', () => {
     const g = createGame(0)
     let crowd = 0, heap = 0
@@ -120,7 +135,7 @@ describe('battle', () => {
         for (const e of g.events) {
           if (e.type === 'death') {
             falls.push(along(e.enemy.x - 0.5))
-            if (g.wave >= WAVES.length - 1 && e.enemy.kind !== 'mote') endured.push((g.tick - (firstHit.get(e.enemy.id) ?? g.tick)) * DT)
+            if (g.wave === WAVES.length && e.enemy.kind !== 'mote') endured.push((g.tick - (firstHit.get(e.enemy.id) ?? g.tick)) * DT)
           }
           if (e.type === 'waveStart' && e.wave === 1) opening = g.towers.filter(t => t.kind !== 'wall').map(t => along(t.c))
         }

@@ -226,3 +226,21 @@ each part and asked for a faster lesson and captions without a dark bar.
 - The narration is an AI voice: Kokoro-82M (Apache 2.0), run on the author's Mac.
   A speech recognizer wrote down every line again, alone and in the finished mix,
   and the words matched the script.
+
+## 2026-12-31: one round in under three minutes
+
+The category asks for a session that is ideally under three minutes; a battle took
+five to six. The author asked for one island to fit into that time.
+
+- Measured first: of about 300 seconds, 94 were spent waiting for the next wave and
+  80 to 98 on the last wave, mostly following two slow bosses.
+- Now three waves instead of five, shorter pauses, and both bosses early in the
+  last wave. The first attempt broke two tests written after earlier feedback from
+  the author: with more gold, the towers killed 90% of the creatures on Amber
+  Shelf near the gate. Health and gold were tuned again until the fight reached the
+  middle of the island; the limits in those tests stayed as they were. "Late
+  creatures" there now means the last wave, no longer the last two.
+- The search used a throwaway simulation of the engine: the AI commander at five
+  thinking speeds, and simulated visitors who build at random near the road.
+- It also showed that the old AI lost Amber Shelf when it thought 1/60 second
+  slower. A new test plays every island at five thinking speeds and checks the time.

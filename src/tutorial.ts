@@ -3,7 +3,7 @@
  * every step asks for one small action, everything else is held still, and the
  * battle simply carries on when the lesson ends.
  */
-import type { TowerKind } from './engine/data'
+import { WAVES, type TowerKind } from './engine/data'
 import type { Game, Tower } from './engine/game'
 
 export interface Spot { c: number; r: number }
@@ -57,6 +57,6 @@ export const lessonFor = (island: number): Step[] => {
     { text: 'In a hurry? Click here to speed things up.', at: [{ ui: '#speed' }], allow: act => act === 'speed', done: (_, __, ___, dials) => dials.speed > 1 },
     { text: 'Rather watch? Click AI and it plays for you.', at: [{ ui: '#auto' }], bright: true, live: true, allow: act => act === 'auto', done: (_, __, ___, dials) => dials.auto },
     { text: 'It builds and upgrades by itself. Click AI again to take over. Battles it plays are not ranked.', at: [{ ui: '#auto' }], bright: true, live: true, allow: act => act === 'auto', done: (_, __, ___, dials) => !dials.auto },
-    { text: 'Your turn. Build and upgrade whenever you have gold, even mid-wave, and keep the beacon alive for 5 waves.', next: 'Start', at: [{ ui: '#dock' }], bright: true },
+    { text: `Your turn. Build and upgrade whenever you have gold, even mid-wave, and keep the beacon alive for ${WAVES.length} waves.`, next: 'Start', at: [{ ui: '#dock' }], bright: true },
   ]
 }

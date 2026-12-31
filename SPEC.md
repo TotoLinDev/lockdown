@@ -10,9 +10,9 @@ Someone walking past a booth understands the game at once, plays a round and wan
 - **Signature rule: walkers take the road under the least fire.** Every tower or wall redraws the road; the new one is previewed before placing
 - The road can never be sealed, and nothing can be built under a creature
 - Flyers go straight for the beacon and ignore walls
-- Pace: many slow creatures that push deep into the defense. The first wave is easy; the fifth has 5.5 times its health. Plenty of starting gold and cheap towers. About seven hundred creatures a battle, over a hundred on screen late on
-- Five waves per island, bosses on waves 3 and 5, about five minutes a battle
-- 30 seconds to build before the first wave, 16 before the others; calling a wave early pays 2 gold per second left
+- Pace: many slow creatures that push deep into the defense. The first wave is easy; the third has 4.6 times its health. Plenty of starting gold, cheap towers and a large bonus between waves. About four hundred and fifty creatures a battle, over 150 on screen late on
+- One island is one round: three waves, two bosses in the last one, under three minutes even if no wave is called early
+- 20 seconds to build before the first wave, 10 before the others; calling a wave early pays 2 gold per second left
 - A tower built in the current pause sells for its full price, otherwise for 70%
 - Walls cannot be sold during a wave, so walkers cannot be kept pacing between two gaps
 - Pausing during a build phase forfeits that wave's early bonus
@@ -66,7 +66,7 @@ Someone walking past a booth understands the game at once, plays a round and wan
 ## Acceptance
 1. `npx tsc`, `npm test` and `npm run build` pass
 2. Complete at 1366x768 and 1920x1080, without scroll bars
-3. The AI holds every island; building nothing loses every island
+3. The AI holds every island within three minutes; building nothing loses every island
 4. A whole battle can be played with mouse or keyboard
 5. No console errors
 

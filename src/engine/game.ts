@@ -3,7 +3,7 @@
  * same ticks always give the same battle.
  */
 import {
-  BUILD_TIME, DT, ENEMIES, FIRST_BUILD_TIME, ISLANDS, LIVES, TOUGHNESS, TOWERS, WAVES,
+  BUILD_TIME, DT, ENEMIES, FIRST_BUILD_TIME, ISLANDS, LIVES, TOUGHNESS, TOWERS, WAVES, WAVE_BONUS,
   type EnemyKind, type Island, type TowerKind, type TowerLevel,
 } from './data'
 
@@ -512,7 +512,7 @@ export function step(g: Game): void {
     }
   }
   if (!g.queue.length && !g.enemies.length) {
-    const bonus = 60 + g.wave * 20
+    const bonus = WAVE_BONUS[g.wave - 1]
     g.gold += bonus
     g.shots = []
     g.events.push({ type: 'waveEnd', wave: g.wave, bonus })

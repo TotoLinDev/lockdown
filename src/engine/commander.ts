@@ -119,7 +119,7 @@ export function command(g: Game): void {
   const armed = g.towers.filter(t => t.kind !== 'wall')
   const walls = g.towers.length - armed.length
 
-  if (armed.length >= 3 && walls < 2 + g.wave * 2 && g.gold >= 60 && g.phase === 'build') {
+  if (armed.length >= 3 && walls < 2 + g.wave * 4 && g.gold >= 60 && g.phase === 'build') {
     const spot = bestWall(g)
     if (spot) { build(g, 'wall', spot.c, spot.r); return }
   }

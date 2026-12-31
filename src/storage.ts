@@ -1,7 +1,7 @@
 /** Local leaderboard. The game must keep working when storage is unavailable. */
 export interface RankEntry { n: string; s: number; d?: string }
 
-const KEY = 'skydetour.ranks.5'
+const KEY = 'skydetour.ranks.3'
 const RANKS = 5
 const byScore = (a: RankEntry, b: RankEntry) => b.s - a.s
 
