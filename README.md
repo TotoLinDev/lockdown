@@ -19,11 +19,12 @@ the new one before you commit.
 ## Play
 
 - A guided first battle teaches the rules one action at a time; replay it with
-  **How to play**
+  **How to play** on any island
 - 8 waves per island, bosses on waves 4 and 8
 - 3 islands: Dawn Reach, Amber Shelf, Storm Crown (two rifts)
 - 4 towers with 3 levels each, plus walls to bend the road
-- 8 kinds of enemy, including flyers that ignore walls and healers
+- 8 kinds of enemy, including flyers that ignore walls and healers; about a
+  thousand creatures in a full battle, over a hundred on screen at once
 - Call the next wave early for bonus gold
 - AI commander: watch it play from the menu, or switch it on mid-battle
 - The paved trail follows the creatures' real road; where they stop walking,
@@ -35,10 +36,10 @@ the new one before you commit.
 
 | Tower | Cost | Role |
 |---|---|---|
-| Ballista | 50 | Fast, single target, hits air |
-| Mortar | 90 | Splash damage, ground only |
-| Arc Spire | 110 | Chain lightning, ignores armor |
-| Rime Obelisk | 70 | Slows everything in range |
+| Ballista | 40 | Fast, single target, hits air |
+| Mortar | 75 | Splash damage, ground only |
+| Arc Spire | 90 | Chain lightning, ignores armor |
+| Rime Obelisk | 60 | Slows everything in range |
 | Wall | 10 | Bends the road (cannot seal it) |
 
 ## Controls

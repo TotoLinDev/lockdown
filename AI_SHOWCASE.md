@@ -155,3 +155,24 @@ out of sight, while the menu is showing; the same frame takes under 2 ms.
 Also added: a bundled open typeface, because the previous one exists only on
 Apple computers; pictures in the README; a link preview; and a sign asking phone
 players to turn the phone sideways.
+
+## 2026-12-30 and 31: crowds, impact and an AI that fights early
+
+The author played on and asked for three changes in turn: more creatures and
+more satisfying kills, as in Cinderwatch; an AI that builds in front and in the
+middle instead of only at the beacon; and tougher creatures.
+
+- A battle went from 174 creatures to about 1,080. Creatures, towers and shots
+  are now drawn in shared batches: with 134 to 142 creatures on screen the game
+  ran at 65 to 69 frames per second in Chrome on the author's Mac.
+- Coins spill out of fallen creatures and fly to the purse, blasts throw bodies
+  through the air, and hits flash and push.
+- Measuring the author's complaint about the AI confirmed it: in the first wave
+  all its towers stood in the last third of the way. It now spreads its gold over
+  three belts. Its path finding was rewritten with a heap; 600 random boards gave
+  the same roads as before.
+- Late creatures used to fall within 0 to 2 seconds of the first hit (median).
+  Health is now set per wave, and they last 4 to 11 seconds.
+- The author found that "How to play" always jumped to the first island. Each
+  island now has its own lesson.
+- The author played the result and confirmed the difficulty.
