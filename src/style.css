@@ -60,6 +60,10 @@ svg{width:1.1em;height:1.1em;fill:currentColor;display:block}
 @keyframes flash{20%{opacity:.85}}
 
 #menu{position:fixed;inset:0;display:flex;align-items:flex-end;padding:0 0 7vh 6vw;background:linear-gradient(55deg,rgba(14,8,36,.88),rgba(14,8,36,.4) 32%,rgba(14,8,36,0) 52%)}
+#today{top:16px;right:16px;padding:12px 18px;min-width:180px}
+#today h2{font-size:19px}
+#todayranks{list-style:none;display:grid;gap:3px;font-size:16px;font-variant-numeric:tabular-nums}
+#todayranks li{display:flex;justify-content:space-between;gap:24px}
 .title{display:grid;justify-items:start;gap:6px}
 h1{font-size:clamp(56px,8vw,128px);line-height:.95;font-style:italic;text-transform:uppercase;text-shadow:0 6px 30px rgba(124,77,255,.7)}
 .islands{display:flex;gap:8px;margin:18px 0 12px}
@@ -117,6 +121,7 @@ h1{font-size:clamp(56px,8vw,128px);line-height:.95;font-style:italic;text-transf
 @media (orientation:portrait) and (max-width:600px){#turn{display:grid}}
 /* phones held sideways */
 @media (max-height:520px){
+  #today{display:none}
   .stats{top:8px;left:8px;padding:7px 13px;font-size:20px;gap:14px}
   .tools{top:8px;right:8px;padding:4px}.tools button{width:40px;height:34px;font-size:15px}
   .wave{top:8px;bottom:auto;min-width:190px;padding:5px 12px 8px;gap:4px}

@@ -7,7 +7,7 @@ import {
 import { command } from './engine/commander'
 import { View, type Cell } from './view/view'
 import { breathe, coinSound, isMuted, playEvent, toggleMute, unlockAudio } from './audio'
-import { loadRanks, readFlag, saveRanks, writeFlag, type RankEntry } from './storage'
+import { loadRanks, ranksToKeep, readFlag, saveRanks, todayRanks, topRanks, writeFlag, type RankEntry } from './storage'
 import { feel, isStill, tap, toggleVibration } from './haptics'
 import { lessonFor, type Act, type Target } from './tutorial'
 
@@ -110,6 +110,7 @@ function showMenu() {
   $('hud').hidden = true
   $('end').hidden = true
   $('toast').hidden = true
+  renderTodayRanks()
   fitView()
   load(islandChoice)
   // the attract battle starts at once
@@ -245,11 +246,35 @@ function showEnd() {
   $('summary').textContent = `${game.kills} stopped · wave ${game.wave}/${WAVES.length}${aiUsed ? ' · AI assisted' : ''}`
   $('again').textContent = won && game.islandIndex < ISLANDS.length - 1 ? 'Next island' : 'Play again'
   const { list, err } = loadRanks()
-  renderRanks(err ? null : list)
-  $('nameform').hidden = err || aiUsed || finalScore <= 0 || (list.length >= 5 && finalScore <= list[list.length - 1].s)
+  const allTime = topRanks(list)
+  const today = todayRanks(list, localDate())
+  renderRanks(err ? null : allTime)
+  const qualifies = allTime.length < 5 || finalScore > allTime[4].s || today.length < 5 || finalScore > today[4].s
+  $('nameform').hidden = err || aiUsed || finalScore <= 0 || !qualifies
   $<HTMLInputElement>('nick').value = ''
   // typing straight away must land in the box, not on shortcuts
   if (!$('nameform').hidden) $('nick').focus()
+}
+
+function localDate() {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+function renderTodayRanks() {
+  const { list, err } = loadRanks()
+  const ranks = todayRanks(list, localDate())
+  const panel = $('today')
+  panel.hidden = err || !ranks.length
+  const ol = $('todayranks')
+  ol.replaceChildren(...ranks.map(entry => {
+    const li = document.createElement('li')
+    const name = document.createElement('b'), value = document.createElement('span')
+    name.textContent = entry.n
+    value.textContent = String(entry.s)
+    li.append(name, value)
+    return li
+  }))
 }
 
 function renderRanks(list: RankEntry[] | null, mine = -1) {
@@ -602,11 +627,12 @@ function bind() {
     e.preventDefault()
     if (saved) return
     const n = $<HTMLInputElement>('nick').value.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(3, '?')
-    const entry = { n, s: finalScore }
-    const list = [...loadRanks().list, entry].sort((a, b) => b.s - a.s).slice(0, 5)
+    const entry = { n, s: finalScore, d: localDate() }
+    const list = ranksToKeep([...loadRanks().list, entry], entry.d)
     if (!saveRanks(list)) { toast('Could not save score'); return }
     saved = true
-    renderRanks(list, list.indexOf(entry))
+    const allTime = topRanks(list)
+    renderRanks(allTime, allTime.indexOf(entry))
     $('nameform').hidden = true
   })
 
