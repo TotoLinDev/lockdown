@@ -32,7 +32,8 @@ the new one before you commit.
 - Kills play a rising scale in tune with the background music; explosions flatten
   the grass, creatures shatter into rubble, coins fly to your purse
 - Vibration on phones that support it and on connected gamepads
-- Local top scores; the game returns to the menu when left idle
+- Local top scores, with today's best on the start screen; the game returns to the
+  menu when left idle
 
 | Tower | Cost | Role |
 |---|---|---|
@@ -106,7 +107,14 @@ the game, **Unit tests** runs the tests.
   vibration rules, and checks that the AI commander can clear every island while
   an empty field loses.
 
-The development log is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
+## JetBrains tools
+
+- **Junie** gave the game its current name and wrote the daily scoreboard with its
+  tests. Its project rules and both task descriptions are in `.junie/`.
+- **WebStorm** runs the unit tests from a shared run configuration. Its inspections
+  found two broken font rules, an unused function and several smaller faults.
+
+The full development log is in [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## Credits
 

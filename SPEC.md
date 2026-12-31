@@ -35,7 +35,7 @@ Someone walking past a booth understands the game at once, plays a round and wan
 - After the game resets itself, the next visitor is taught again
 
 ## Screens
-- Start: title, island choice, Play; the AI fights in the background
+- Start: title, island choice, Play, today's five best scores; the AI fights in the background
 - Battle: health and gold top left, wave and arrivals top center, AI, speed, pause, sound and exit top right, towers at the bottom; clicking a tower offers upgrade and sale
 - End: Held or Breached, score, local top scores, initials, next island or again, menu
 - No labels beyond what is needed; English only

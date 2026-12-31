@@ -1,11 +1,13 @@
 # AI_SHOWCASE
 
-Development log for Lockdown (Cloud9 x JetBrains hackathon, Event Mini Game
+Development log for Skydetour, called Lockdown until 2026-12-31 (Cloud9 x JetBrains hackathon, Event Mini Game
 track). It records only what actually happened.
 
 ## Tools
 
-- AI assistant: Claude (Anthropic).
+- AI assistant: Claude (Anthropic). It wrote most of the code.
+- JetBrains Junie, the coding agent, through its command line with the free Junie
+  Lite model: the new name and the daily scoreboard.
 - JetBrains: the project is a WebStorm project (`.idea/` is in the repository).
 
 ## 2026-12-30: first version
@@ -179,3 +181,29 @@ middle instead of only at the beacon; and tougher creatures.
 - Checked against the category description ("quick rounds"), a battle of eight to
   nine minutes was too long. Each island now has five waves instead of eight and
   takes about five to six minutes at normal speed.
+
+## 2026-12-31: a new name and a daily scoreboard, by Junie
+
+A check against the official rules found that both words of the old name were
+already used by other games, so it had to go. The author chose "Skydetour".
+Two jobs were given to JetBrains Junie. Claude wrote the task descriptions, which
+are kept in `.junie/tasks/`, and started Junie from the command line on the
+author's Mac, signed in with the author's JetBrains account. Project rules for
+Junie are in `.junie/AGENTS.md`.
+
+- **Rename.** Junie changed 12 files: title, start screen, package metadata,
+  license holder, storage keys and the word "gate" in place of "rift". It ran the
+  type check, the tests and a build, then searched for leftovers and explained
+  each one. The change needed no corrections.
+- **Daily scoreboard.** The start screen now shows today's best scores, so people
+  passing the booth see a score to beat. Junie worked out which scores to keep
+  (the five best ever plus the five best today), handled old and broken data, and
+  added five tests. It could not try the result in a browser and said so.
+- Claude read both changes line by line and then tried them in Chrome: an empty
+  board, saving initials with the keyboard, a score that makes only today's list,
+  and broken stored data. Nothing had to be fixed.
+- In WebStorm 2026.3, the **Unit tests** configuration passed all 50 tests and the
+  Problems view reported no errors in the project.
+
+What helped: a short list of what must not change. Junie stayed inside it both
+times, and its report of what it had not checked showed where to look next.
