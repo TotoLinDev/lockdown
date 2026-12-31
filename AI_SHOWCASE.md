@@ -223,3 +223,6 @@ each part and asked for a faster lesson and captions without a dark bar.
   on all three islands: no unreachable cells left, and a click on the middle of a
   visible tower still selects that tower. All 50 unit tests pass; they do not
   cover this function.
+- The narration is an AI voice: Kokoro-82M (Apache 2.0), run on the author's Mac.
+  A speech recognizer wrote down every line again, alone and in the finished mix,
+  and the words matched the script.
