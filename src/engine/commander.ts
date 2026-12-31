@@ -13,7 +13,7 @@ const ENOUGH = 28
  * The land between rift (0) and beacon (1) in three belts. The first belt leaves the
  * crowd room to march out and be seen; from there on the fight runs the whole way.
  */
-const BELTS = [{ from: 0.28, to: 0.48, share: 1 }, { from: 0.48, to: 0.7, share: 1.2 }, { from: 0.7, to: 1, share: 0.8 }]
+const BELTS = [{ from: 0.38, to: 0.54, share: 1 }, { from: 0.54, to: 0.74, share: 1.1 }, { from: 0.74, to: 1, share: 0.9 }]
 
 /** How far along the way a column lies, seen from the nearest rift. */
 function along(g: Game, c: number): number {

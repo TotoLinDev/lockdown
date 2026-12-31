@@ -3,7 +3,7 @@
  * same ticks always give the same battle.
  */
 import {
-  BUILD_TIME, DT, ENEMIES, FIRST_BUILD_TIME, ISLANDS, LIVES, TOWERS, WAVES,
+  BUILD_TIME, DT, ENEMIES, FIRST_BUILD_TIME, ISLANDS, LIVES, TOUGHNESS, TOWERS, WAVES,
   type EnemyKind, type Island, type TowerKind, type TowerLevel,
 } from './data'
 
@@ -348,7 +348,7 @@ export function callWave(g: Game): void {
 
 function addEnemy(g: Game, kind: EnemyKind, x: number, y: number, next: number): Enemy {
   const def = ENEMIES[kind]
-  const hp = Math.round(def.hp * g.island.hpMul * (1 + 0.3 * (g.wave - 1)))
+  const hp = Math.round(def.hp * g.island.hpMul * TOUGHNESS[g.wave - 1])
   const e: Enemy = { id: g.nextId++, kind, x, y, hp, maxHp: hp, next, slow: 0, slowT: 0, remaining: 999, heading: 0 }
   g.enemies.push(e)
   g.events.push({ type: 'spawn', enemy: e })

@@ -715,7 +715,7 @@ export class View {
       }
       const k = Math.max(0, e.hp / e.maxHp)
       // small ones fall in a blow or two; bars on all of them would bury the crowd
-      v.bar.visible = !!def.boss || k < 0.999 && def.hp >= 60
+      v.bar.visible = !!def.boss || k < 0.999 && def.hp >= 100
       v.bar.quaternion.copy(this.camera.quaternion)
       const width = v.fill.userData.width as number
       v.fill.scale.set(Math.max(0.001, width * k), def.boss ? 0.1 : 0.065, 1)

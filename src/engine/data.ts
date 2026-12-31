@@ -82,17 +82,20 @@ export interface EnemyDef {
   trait: string
 }
 
-// Many, slow and frail: a road full of creatures that fall in heaps.
+// Many and slow: a road full of creatures, tough enough to push deep into the defense.
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
-  drifter: { name: 'Drifter', hp: 26, speed: 0.9, armor: 0, bounty: 3, leak: 1, trait: 'Walks the safest road' },
-  skitter: { name: 'Skitter', hp: 18, speed: 1.55, armor: 0, bounty: 2, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
-  bulwark: { name: 'Bulwark', hp: 115, speed: 0.6, armor: 3, bounty: 8, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
-  splitter: { name: 'Splitter', hp: 60, speed: 0.78, armor: 0, bounty: 5, leak: 2, splits: 4, trait: 'Breaks into motes. A Mortar hits them all' },
-  mote: { name: 'Mote', hp: 10, speed: 1.2, armor: 0, bounty: 1, leak: 1, trait: 'Small and quick' },
-  gale: { name: 'Gale Ray', hp: 32, speed: 1, armor: 0, bounty: 4, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
-  mender: { name: 'Mender', hp: 60, speed: 0.78, armor: 0, bounty: 7, leak: 1, heals: 5, trait: 'Heals the creatures around it' },
-  tempest: { name: 'Tempest', hp: 1000, speed: 0.48, armor: 3, bounty: 110, leak: 20, boss: true, trait: 'Boss. Costs 20 health if it gets in' },
+  drifter: { name: 'Drifter', hp: 42, speed: 0.9, armor: 0, bounty: 3, leak: 1, trait: 'Walks the safest road' },
+  skitter: { name: 'Skitter', hp: 32, speed: 1.55, armor: 0, bounty: 2, leak: 1, trait: 'Fast. Slow them with a Rime Obelisk' },
+  bulwark: { name: 'Bulwark', hp: 130, speed: 0.6, armor: 3, bounty: 10, leak: 2, trait: 'Armored. An Arc Spire cuts through' },
+  splitter: { name: 'Splitter', hp: 90, speed: 0.78, armor: 0, bounty: 6, leak: 2, splits: 4, trait: 'Breaks into motes. A Mortar hits them all' },
+  mote: { name: 'Mote', hp: 16, speed: 1.2, armor: 0, bounty: 1, leak: 1, trait: 'Small and quick' },
+  gale: { name: 'Gale Ray', hp: 36, speed: 1, armor: 0, bounty: 4, leak: 1, flies: true, trait: 'Flies over walls. Mortars cannot reach it' },
+  mender: { name: 'Mender', hp: 90, speed: 0.78, armor: 0, bounty: 8, leak: 1, heals: 8, trait: 'Heals the creatures around it' },
+  tempest: { name: 'Tempest', hp: 1100, speed: 0.48, armor: 3, bounty: 110, leak: 20, boss: true, trait: 'Boss. Costs 20 health if it gets in' },
 }
+
+/** Health in each wave compared with the first, which stays easy for newcomers. */
+export const TOUGHNESS = [1, 3, 3.8, 4.2, 5.4, 6.5, 8, 9.5]
 
 export interface Group {
   kind: EnemyKind
@@ -125,7 +128,7 @@ export interface Island {
 
 export const ISLANDS: Island[] = [
   {
-    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.6, gold: 520,
+    name: 'Dawn Reach', biome: 'dawn', hpMul: 0.8, gold: 520,
     map: [
       '    ....TT....   ',
       '  T.....##.....  ',
@@ -141,7 +144,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Amber Shelf', biome: 'amber', hpMul: 0.95, gold: 560,
+    name: 'Amber Shelf', biome: 'amber', hpMul: 0.8, gold: 560,
     map: [
       '..T......        ',
       'S.........T      ',
@@ -157,7 +160,7 @@ export const ISLANDS: Island[] = [
     ],
   },
   {
-    name: 'Storm Crown', biome: 'storm', hpMul: 1.1, gold: 620,
+    name: 'Storm Crown', biome: 'storm', hpMul: 0.85, gold: 620,
     map: [
       '  .....T.....    ',
       'S.......#......  ',

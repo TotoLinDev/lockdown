@@ -111,20 +111,30 @@ describe('battle', () => {
     it(`${island.name}: the commander fights along the whole way, not at the gate`, () => {
       const g = createGame(i), rift = Math.min(...g.spawns.map(s => s % g.w)), core = g.core % g.w
       const along = (x: number) => (x - rift) / (core - rift)
-      const falls: number[] = []
+      const falls: number[] = [], firstHit = new Map<number, number>(), endured: number[] = []
       let opening: number[] = []
       for (let k = 0; k < 20 * 60 / DT && (g.phase === 'build' || g.phase === 'wave'); k++) {
         if (k % 20 === 0) command(g)
         step(g)
+        for (const e of g.enemies) if (e.hp < e.maxHp && !firstHit.has(e.id)) firstHit.set(e.id, g.tick)
         for (const e of g.events) {
-          if (e.type === 'death') falls.push(along(e.enemy.x - 0.5))
+          if (e.type === 'death') {
+            falls.push(along(e.enemy.x - 0.5))
+            if (g.wave >= 7 && e.enemy.kind !== 'mote') endured.push((g.tick - (firstHit.get(e.enemy.id) ?? g.tick)) * DT)
+          }
           if (e.type === 'waveStart' && e.wave === 1) opening = g.towers.filter(t => t.kind !== 'wall').map(t => along(t.c))
         }
         g.events.length = 0
       }
       // from the first wave on there are towers in the front, the middle and at the gate
-      expect([opening.some(a => a < 0.48), opening.some(a => a >= 0.48 && a < 0.7), opening.some(a => a >= 0.7)]).toEqual([true, true, true])
-      expect(falls.filter(a => a < 0.7).length / falls.length).toBeGreaterThan(0.6)
+      expect([opening.some(a => a < 0.54), opening.some(a => a >= 0.54 && a < 0.74), opening.some(a => a >= 0.74)]).toEqual([true, true, true])
+      // creatures push deep: they do not all drop at the first tower, nor all reach the gate
+      const share = (from: number, to: number) => falls.filter(a => a >= from && a < to).length / falls.length
+      expect(share(0, 0.4)).toBeLessThan(0.6)
+      expect(share(0.4, 0.8)).toBeGreaterThan(0.4)
+      expect(share(0.8, 2)).toBeLessThan(0.2)
+      // and late ones take a beating before they fall
+      expect(endured.sort((a, b) => a - b)[endured.length >> 1]).toBeGreaterThan(2)
       expect(g.towers.filter(t => t.kind !== 'wall').length).toBeGreaterThanOrEqual(20)
     })
   }
