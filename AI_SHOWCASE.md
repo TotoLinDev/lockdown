@@ -207,3 +207,19 @@ Junie are in `.junie/AGENTS.md`.
 
 What helped: a short list of what must not change. Junie stayed inside it both
 times, and its report of what it had not checked showed where to look next.
+
+## 2026-12-31: the demo video, and a bug it uncovered
+
+Claude filmed and cut the demo video from the running game. A script steps the
+game frame by frame in Chrome, moves a drawn pointer, clicks the real buttons and
+records the game's own sound; the cut is made with Remotion. The author reviewed
+each part and asked for a faster lesson and captions without a dark bar.
+
+- The battle that ends on the score screen had to be played without the game's AI,
+  because battles it plays are not ranked. Repeating the AI's moves with mouse
+  clicks failed at first: late in a battle, two to seven free cells or buildings
+  per island were completely hidden behind taller towers and could not be clicked.
+- `View.pick` now gives such a cell its own spot on the screen. Checked in Chrome
+  on all three islands: no unreachable cells left, and a click on the middle of a
+  visible tower still selects that tower. All 50 unit tests pass; they do not
+  cover this function.
